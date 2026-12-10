@@ -61,7 +61,6 @@ pub mod summary;
 pub mod task_session;
 pub mod translation;
 pub mod tray;
-mod tts;
 
 pub mod bundle_paths;
 pub mod utils;
