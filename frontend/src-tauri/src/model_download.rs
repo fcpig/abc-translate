@@ -221,27 +221,25 @@ const MODELS: &[DownloadableModel] = &[
         size_bytes: 2_489_758_112,
         required_files: &["google_gemma-3-4b-it-Q4_K_M.gguf"],
     },
-    // Hy-MT2 LLM translation model (GGUF, runs via the llama helper).
+    // Hy-MT3 LLM translation model (GGUF, runs via the llama helper).
     DownloadableModel {
-        id: "hy-mt2-1.8b-q4_k_m",
-        display_name: "Hy-MT2-1.8B（高质量翻译）",
-        dir_name: "hy-mt2-1.8b",
+        id: "hy-mt3-1.8b-q4_k_m",
+        display_name: "Hy-MT3-1.8B（高质量翻译）",
+        dir_name: "hy-mt3-1.8b",
         sources: &[
             ModelSource::Files {
-                base_url: "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF",
-                resolve_path: HF_RESOLVE,
-                files: &["Hy-MT2-1.8B-Q4_K_M.gguf"],
+                base_url: "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF",
+                resolve_path: "resolve/0296962",
+                files: &["Hy-MT3-1.8B-Q4_K_M.gguf"],
             },
             ModelSource::Files {
-                base_url: "https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF",
-                resolve_path: HF_RESOLVE,
-                files: &["Hy-MT2-1.8B-Q4_K_M.gguf"],
+                base_url: "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF",
+                resolve_path: "resolve/0296962",
+                files: &["Hy-MT3-1.8B-Q4_K_M.gguf"],
             },
         ],
-        // Real size: final content-length of the resolve URL, verified
-        // 2026-07-25 via `curl -sIL "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf"`.
-        size_bytes: 1_133_080_448,
-        required_files: &["Hy-MT2-1.8B-Q4_K_M.gguf"],
+        size_bytes: 1_348_432_160,
+        required_files: &["Hy-MT3-1.8B-Q4_K_M.gguf"],
     },
 ];
 
@@ -269,10 +267,10 @@ pub(crate) fn summary_model_installed(model_id: &str) -> bool {
     }
 }
 
-/// Hy-MT2 LLM 翻译模型 id（MODELS 注册表中的唯一条目）。
-pub const HY_MT2_MODEL_ID: &str = "hy-mt2-1.8b-q4_k_m";
+/// Hy-MT3 LLM 翻译模型 id（MODELS 注册表中的唯一条目）。
+pub const HY_MT2_MODEL_ID: &str = "hy-mt3-1.8b-q4_k_m";
 
-/// Whether the Hy-MT2 translation model is installed.
+/// Whether the Hy-MT3 translation model is installed.
 pub(crate) fn hy_mt2_installed() -> bool {
     match find_model(HY_MT2_MODEL_ID) {
         Some(m) => is_installed(
@@ -544,7 +542,7 @@ pub struct ModelImportResult {
 /// The import kind is inferred from the model's registry entry:
 /// - Archive models (SenseVoice, X-ASR): pick a `.tar.bz2` / `.tar.gz` /
 ///   `.zip` archive, extracted and verified.
-/// - GGUF models (summary LLMs, Hy-MT2): pick a single `.gguf` file, its
+/// - GGUF models (summary LLMs, Hy-MT3): pick a single `.gguf` file, its
 ///   magic header is checked before copying.
 /// - Folder models (OPUS-MT): pick a folder containing the required files.
 ///
@@ -1388,7 +1386,7 @@ mod tests {
             "qwen2.5-3b-instruct-q4_k_m",
             "qwen3-4b-instruct-2507-q4_k_m",
             "gemma-3-4b-it-q4_k_m",
-            "hy-mt2-1.8b-q4_k_m",
+            "hy-mt3-1.8b-q4_k_m",
         ] {
             assert_eq!(import_kind(find_model(id).unwrap()), ImportKind::GgufFile);
         }
@@ -1423,13 +1421,13 @@ mod tests {
         }
 
         // GGUF 模型：单文件直链。
-        let m = find_model("hy-mt2-1.8b-q4_k_m").unwrap();
+        let m = find_model("hy-mt3-1.8b-q4_k_m").unwrap();
         let labels: Vec<_> = m.sources.iter().map(source_label_of).collect();
         assert_eq!(labels, ["HuggingFace", "hf-mirror 镜像"]);
         for s in m.sources {
             let urls = source_urls(s);
             assert_eq!(urls.len(), 1);
-            assert!(urls[0].ends_with("Hy-MT2-1.8B-Q4_K_M.gguf"));
+            assert!(urls[0].ends_with("Hy-MT3-1.8B-Q4_K_M.gguf"));
         }
     }
 

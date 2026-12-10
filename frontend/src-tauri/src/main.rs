@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Finds the project root by walking up 3 directories from the executable
-/// (target/debug/voxminutes.exe → target/ → project root). Falls back to the
+/// (target/debug/abc-translate.exe → target/ → project root). Falls back to the
 /// current directory when the executable layout does not match.
 fn find_project_root() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
@@ -57,7 +57,7 @@ fn log_dir_candidates() -> Vec<PathBuf> {
         out.push(dir);
     }
     if let Some(dir) = dirs::data_local_dir() {
-        out.push(dir.join("VoxMinutes"));
+        out.push(dir.join("ABC Translate"));
     }
     out
 }

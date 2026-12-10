@@ -409,7 +409,7 @@ export function RecordingSetupDialog({ open, onOpenChange, onConfirm }: Recordin
                 </span>
                 {translationEngines.includes('hymt2') && (
                   <ModelSelectCard
-                    title={`Hy-MT2${t.mdLocalSuffix}`}
+                    title={`Hy-MT3${t.mdLocalSuffix}`}
                     description={t.recEngineHymt2}
                     badges={[
                       { text: t.recRecommended.trim(), tone: 'recommended' },

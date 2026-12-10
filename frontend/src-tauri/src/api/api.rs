@@ -203,6 +203,10 @@ pub async fn api_get_recordings<R: Runtime>(
         auth_token.is_some()
     );
     let pool = state.db_manager.pool();
+    if let Err(err) = super::retention::prune_expired(pool).await {
+        log::warn!("Could not check the recording retention period: {err}");
+    }
+
     let recordings: Result<Vec<Recording>, sqlx::Error> =
         RecordingsRepository::get_recordings(pool).await;
 
@@ -366,6 +370,12 @@ pub async fn api_get_recording<R: Runtime>(
     );
 
     let pool = state.db_manager.pool();
+    sqlx::query("UPDATE recordings SET last_opened_at = datetime('now') WHERE id = ?")
+        .bind(&recording_id)
+        .execute(pool)
+        .await
+        .map_err(|err| err.to_string())?;
+
 
     match RecordingsRepository::get_recording(pool, &recording_id).await {
         Ok(Some(RecordingWithSegments {
@@ -1091,6 +1101,34 @@ pub async fn api_export_recording<R: Runtime>(
         .await
         .map_err(|e| format!("Failed to load recording: {}", e))?
         .ok_or_else(|| format!("Recording not found: {}", recording_id))?;
+
+    if format == "audio" {
+        let audio = recording.audio_path.as_deref()
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_file())
+            .or_else(|| {
+                let folder = std::path::Path::new(recording.folder_path.as_deref()?);
+                crate::audio::retranscription::find_audio_file(folder).ok()
+            })
+            .ok_or_else(|| "Recording audio is unavailable".to_string())?;
+        let extension = audio.extension().and_then(|suffix| suffix.to_str()).unwrap_or("mp4");
+        let output = resolve_export_dir(pool, output_dir, recording.folder_path.as_deref()).await?;
+        let dir = std::path::Path::new(&output);
+        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+        let destination = dir.join(format!("{}_recording.{}", sanitize_filename(&recording.title), extension));
+        if destination.exists() {
+            return Err("An audio export already exists at the selected location.".to_string());
+        }
+        // Create the export exclusively so an existing personal file cannot be overwritten.
+        let mut input = std::fs::File::open(audio).map_err(|err| err.to_string())?;
+        let mut output = std::fs::File::create_new(&destination).map_err(|err| err.to_string())?;
+        if let Err(err) = std::io::copy(&mut input, &mut output) {
+            drop(output);
+            let _ = std::fs::remove_file(&destination);
+            return Err(err.to_string());
+        }
+        return Ok(serde_json::json!({ "path": destination, "format": "audio" }));
+    }
 
     // Filter by result source: 'realtime' = everything except offline_asr,
     // 'offline_asr' = only offline re-transcription segments, None = all.

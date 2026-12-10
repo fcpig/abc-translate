@@ -323,6 +323,7 @@ export function RecordingDetail({
                 recordingId={details.id}
                 source={activeTab === 'realtime' ? 'realtime' : 'offline_asr'}
                 disabled={segments.length === 0}
+                hasAudio={!!details.audio_path}
               />
             </div>
           </div>

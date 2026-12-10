@@ -104,7 +104,7 @@ export function TranslateModelPicker({ value, onChange, refreshKey = 0 }: Transl
             )}
             {localEngines.includes('hymt2') && (
               <ModelSelectCard
-                title={`Hy-MT2${t.mdLocalSuffix}`}
+                title={`Hy-MT3${t.mdLocalSuffix}`}
                 description={t.trHymt2Desc}
                 badges={[{ text: t.recBadgeLocalFree, tone: 'local' }]}
                 active={value.engine === 'hymt2'}

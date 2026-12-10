@@ -42,7 +42,7 @@ pub(crate) static HOME_LANG: LazyLock<Mutex<String>> =
 
 /// 翻译引擎选择："opus"（OPUS-MT ort 引擎，默认）| "hymt2"（Hy-MT2 LLM 引擎）。
 pub(crate) static TRANSLATION_ENGINE: LazyLock<Mutex<String>> =
-    LazyLock::new(|| Mutex::new("opus".to_string()));
+    LazyLock::new(|| Mutex::new("hymt2".to_string()));
 
 /// 当前翻译引擎 id（"opus" | "hymt2" | "remote" | "custom-api"）。
 /// 返回用户显式选择的引擎（远程模型选择已下沉到各使用处，总开关不再强制覆盖）；

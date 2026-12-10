@@ -111,7 +111,7 @@ const initialState = {
   paragraphEnds: {} as Record<number, number>,
   translateEnabled: false,
   translateTargetLang: 'zh' as TranslateTargetLang,
-  translationEngine: 'opus' as TranslationEngine,
+  translationEngine: 'hymt2' as TranslationEngine,
 }
 
 export const useAppStore = create<AppState>()((set) => ({

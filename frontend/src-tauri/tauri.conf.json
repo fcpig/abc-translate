@@ -1,8 +1,8 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-    "productName": "VoxMinutes",
+    "productName": "ABC Translate",
     "version": "0.2.2",
-    "identifier": "com.voxminutes.app",
+    "identifier": "com.abctranslate.app",
     "build": {
         "frontendDist": "../out",
         "devUrl": "http://localhost:3118",
@@ -13,7 +13,7 @@
         "windows": [
             {
                 "label": "main",
-                "title": "VoxMinutes",
+                "title": "ABC Translate",
                 "width": 1100,
                 "height": 700,
                 "minWidth": 900,
@@ -56,7 +56,6 @@
                     "permissions": [
                         "fs:default",
                         "dialog:default",
-                        "updater:default",
                         "fs:allow-read-file",
                         "fs:read-all",
                         "fs:write-all",
@@ -105,7 +104,7 @@
             "nsis",
             "dmg"
         ],
-        "createUpdaterArtifacts": true,
+        "createUpdaterArtifacts": false,
         "icon": [
             "icons/app_icon.ico",
             "icons/icon.png",
@@ -198,14 +197,6 @@
                 ],
                 "displayLanguageSelector": false
             }
-        }
-    },
-    "plugins": {
-        "updater": {
-            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI2RjExM0IwRTRENkEwQUEKUldTcW9OYmtzQlB4SnU4ZlZmLzYxMnBiSGkwVnRSSVVYQTB4V0kya2cwcmUrTmFNSjdsMmhkeG4K",
-            "endpoints": [
-                "https://voxmin.top/downloads/voxmin/latest.json"
-            ]
         }
     }
 }

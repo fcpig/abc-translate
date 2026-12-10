@@ -190,7 +190,7 @@ pub async fn set_translation_engine(
     state: tauri::State<'_, AppState>,
     engine: String,
 ) -> Result<(), String> {
-    if !matches!(engine.as_str(), "opus" | "hymt2" | "remote" | "custom-api") {
+    if !matches!(engine.as_str(), "opus" | "hymt2") {
         return Err(format!("不支持的翻译引擎: {}", engine));
     }
     // 选择远程引擎要求远程服务总开关已开启（否则翻译会静默失败）

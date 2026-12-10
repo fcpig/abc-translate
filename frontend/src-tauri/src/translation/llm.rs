@@ -1,15 +1,15 @@
 // translation/llm.rs
 //
-// Hy-MT2 GGUF 翻译引擎（13 种常用语言互译），通过共享 llama-helper sidecar
+// Hy-MT3 GGUF 翻译引擎（13 种常用语言互译），通过共享 llama-helper sidecar
 // （crate::llama_sidecar）推理。Prompt 模板、采样参数与输出清洗移植自
 // 参考实现 reference_code/backend/app/translate_engine.py。
 
 use crate::llama_sidecar::{self, GenerateParams};
 
-/// 模型目录（<models>/ 下），对应 model_download 注册表条目 hy-mt2-1.8b-q4_k_m。
-const MODEL_DIR: &str = "hy-mt2-1.8b";
+/// 模型目录（<models>/ 下），对应 model_download 注册表条目 hy-mt3-1.8b-q4_k_m。
+const MODEL_DIR: &str = "hy-mt3-1.8b";
 
-// ── 聊天模板（Hy-MT2 特殊 token）──────────────────────────────────────────────
+// ── 聊天模板（Hy-MT3 特殊 token）──────────────────────────────────────────────
 //
 // 注意：必须使用全角竖线 ｜ (U+FF5C) 和下划线 ▁ (U+2581)，与模型 GGUF
 // tokenizer 的实际 token 文本一致；ASCII 竖线 | 不会被识别为特殊 token。
@@ -91,7 +91,7 @@ pub(crate) fn parse_direction(direction: &str) -> Option<(&str, &str)> {
     None
 }
 
-/// 构建 Hy-MT2 聊天模板 prompt。
+/// 构建 Hy-MT3 聊天模板 prompt。
 /// 普通模式：单行指令 + 原文；asr_mode：针对语音转录文本的纠错翻译指令
 /// （完整 6 条要求，移植自参考实现的 build_asr_translate_prompt）。
 /// src 或 tgt 属于中文系（zh/zh-Hant/yue）时用中文指令，否则用英文指令。
@@ -371,7 +371,7 @@ pub(crate) fn postprocess(text: &str, source_lang: &str, target_lang: &str) -> S
 
 // ── 翻译入口 ──────────────────────────────────────────────────────────────────
 
-/// 用 Hy-MT2 翻译一段文本。direction 为 "{src}-{tgt}" 形式（如 "zh-en"、
+/// 用 Hy-MT3 翻译一段文本。direction 为 "{src}-{tgt}" 形式（如 "zh-en"、
 /// "en-zh-Hant"），src/tgt 须在语言表内。
 /// asr_mode=true 使用语音转录纠错指令（实时翻译路径）。
 /// context：前几句原文（流式转写的翻译上下文），仅供理解、不翻译。
@@ -396,7 +396,7 @@ pub fn translate(
     }
 
     let model_path = llama_sidecar::find_gguf_model(MODEL_DIR)
-        .ok_or_else(|| "Hy-MT2 翻译模型未安装，请先到设置页下载。".to_string())?;
+        .ok_or_else(|| "Hy-MT3 翻译模型未安装，请先到设置页下载。".to_string())?;
     let helper_exe = llama_sidecar::resolve_helper_exe()
         .ok_or_else(|| "本地推理引擎（llama-helper）未找到，请重新安装应用".to_string())?;
 
@@ -432,12 +432,12 @@ pub fn translate(
 }
 
 /// 暖机工具：发一次最小 generate，使 llama-helper sidecar 启动并驻留
-/// Hy-MT2 模型。当前未使用（模型已全部改为按需加载），保留备用。
+/// Hy-MT3 模型。当前未使用（模型已全部改为按需加载），保留备用。
 /// 阻塞调用，请放在 spawn_blocking 中。
 #[allow(dead_code)]
 pub fn warmup() -> Result<(), String> {
     let model_path = llama_sidecar::find_gguf_model(MODEL_DIR)
-        .ok_or_else(|| "Hy-MT2 翻译模型未安装，请先到设置页下载。".to_string())?;
+        .ok_or_else(|| "Hy-MT3 翻译模型未安装，请先到设置页下载。".to_string())?;
     let helper_exe = llama_sidecar::resolve_helper_exe()
         .ok_or_else(|| "本地推理引擎（llama-helper）未找到，请重新安装应用".to_string())?;
 

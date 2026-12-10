@@ -141,7 +141,7 @@ export default function TranslatePage() {
       return m ? remoteModelDisplayName(m) : t.trRemoteModel
     }
     if (engine === 'opus') return `OPUS-MT${t.mdLocalSuffix}`
-    if (engine === 'hymt2') return `Hy-MT2${t.mdLocalSuffix}`
+    if (engine === 'hymt2') return `Hy-MT3${t.mdLocalSuffix}`
     return t.recEngineCustomApi
   }, [engine, remoteTranslate.models, remoteTranslate.value, t])
 

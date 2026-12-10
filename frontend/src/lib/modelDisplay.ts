@@ -50,7 +50,7 @@ export function modelDesc(id: string, t: Messages): string | null {
     case 'opus-mt-zh-en':
     case 'opus-mt-en-zh':
       return t.setModelDescOpusMt
-    case 'hy-mt2-1.8b-q4_k_m':
+    case 'hy-mt3-1.8b-q4_k_m':
       return t.setModelDescHymt2
     case 'qwen2.5-3b-instruct-q4_k_m':
       return t.setModelDescQwen25
@@ -80,7 +80,7 @@ export function modelDisplayName(id: string, t: Messages, fallback?: string): st
         return t.setModelNameOpusZhEn
       case 'opus-mt-en-zh':
         return t.setModelNameOpusEnZh
-      case 'hy-mt2-1.8b-q4_k_m':
+      case 'hy-mt3-1.8b-q4_k_m':
         return t.setModelNameHymt2
       case 'qwen2.5-3b-instruct-q4_k_m':
         return t.setModelNameQwen25

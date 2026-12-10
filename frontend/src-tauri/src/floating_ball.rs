@@ -31,7 +31,7 @@ async fn get_or_create_window<R: Runtime>(
             .decorations(false)
             .shadow(false)
             // accept_first_mouse：悬浮球的用途就是「用户正在别的 App（Zoom/浏览器/PPT）里时也能用」，
-            // 此时 VoxMinutes 不是前台 App —— 第一次点击只会被系统吞掉用于激活 App，页面收不到 mousedown
+            // 此时 ABC Translate 不是前台 App —— 第一次点击只会被系统吞掉用于激活 App，页面收不到 mousedown
             // → 表现为「球点不动、也拖不动」。主窗口在 tauri.conf.json 里早已设了 acceptFirstMouse:true，
             // 悬浮窗当初漏了（2026-09-22 排查：click 完全无反应 + hover 无手型）。
             .accept_first_mouse(true)

@@ -1,10 +1,10 @@
 [package]
-name = "voxminutes"
+name = "abc-translate"
 version = "0.2.2"
-description = "A local-first AI transcription and meeting notes app"
+description = "Local bilingual meeting transcription and translation"
 authors = ["VoxMinutes Contributors"]
 license = "AGPL-3.0"
-repository = "https://github.com/voxminutes/voxminutes"
+repository = "https://github.com/Longt-audio/voxminutes"
 edition = "2021"
 rust-version = "1.77"
 

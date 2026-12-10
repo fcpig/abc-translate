@@ -309,7 +309,7 @@ export async function apiSearchTranscripts(query: string): Promise<{ results: Se
 
 export async function apiExportRecording(
   recordingId: string,
-  format: 'txt' | 'srt' | 'markdown',
+  format: 'txt' | 'srt' | 'markdown' | 'audio',
   source?: 'realtime' | 'offline_asr' | null,
   outputDir?: string | null
 ): Promise<{ status: string; path: string }> {

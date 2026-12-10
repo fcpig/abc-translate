@@ -7,10 +7,11 @@ import { apiExportRecording } from '@/services/ipc'
 import { useMessages } from '@/i18n/useMessages'
 import { Button } from '@/components/ui/button'
 
-type ExportFormat = 'txt' | 'srt' | 'markdown'
+type ExportFormat = 'txt' | 'srt' | 'markdown' | 'audio'
 
 const FORMAT_OPTIONS: { value: ExportFormat; label: string }[] = [
-  { value: 'txt', label: 'TXT' },
+  { value: 'audio', label: '录音' },
+  { value: 'txt', label: '双语文本 TXT' },
   { value: 'srt', label: 'SRT' },
   { value: 'markdown', label: 'Markdown' },
 ]
@@ -20,10 +21,11 @@ interface ExportMenuProps {
   /** 导出哪份结果：实时识别 / 离线识别 */
   source: 'realtime' | 'offline_asr'
   disabled?: boolean
+  hasAudio?: boolean
 }
 
 /** 三合一导出：一个按钮，点击后选择 TXT / SRT / Markdown 格式 */
-export function ExportMenu({ recordingId, source, disabled }: ExportMenuProps) {
+export function ExportMenu({ recordingId, source, disabled, hasAudio }: ExportMenuProps) {
   const t = useMessages()
   const [open, setOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -60,7 +62,7 @@ export function ExportMenu({ recordingId, source, disabled }: ExportMenuProps) {
         variant="outline"
         size="sm"
         className="gap-1.5"
-        disabled={disabled || exporting}
+        disabled={(disabled && !hasAudio) || exporting}
         onClick={() => setOpen((v) => !v)}
       >
         <Download className="h-3.5 w-3.5" />
@@ -69,13 +71,13 @@ export function ExportMenu({ recordingId, source, disabled }: ExportMenuProps) {
       </Button>
       {open && (
         <div className="absolute right-0 z-20 mt-1 w-[120px] rounded-md border bg-popover p-1 shadow-md">
-          {FORMAT_OPTIONS.map((opt) => (
+          {FORMAT_OPTIONS.filter((opt) => opt.value === 'audio' ? hasAudio : !disabled).map((opt) => (
             <button
               key={opt.value}
               className="w-full rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted"
               onClick={() => handleExport(opt.value)}
             >
-              {t.histExportFormat.replace('{format}', opt.label)}
+              {opt.label}
             </button>
           ))}
         </div>

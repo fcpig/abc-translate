@@ -1265,7 +1265,7 @@ fn show_startup_error(message: &str) {
                 .collect()
         };
         let text = to_wide(message);
-        let caption = to_wide("VoxMinutes 启动失败");
+        let caption = to_wide("ABC Translate 启动失败");
         // SAFETY: 两个宽字符串都以 NUL 结尾且在整个调用期间存活；hwnd 传 null 表示无父窗口。
         unsafe {
             MessageBoxW(
@@ -1307,7 +1307,6 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_fs::init())
@@ -1334,7 +1333,12 @@ pub fn run() {
                 let app_for_recovery = _app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let recovered =
-                        audio::orphan_recovery::recover_orphan_recordings(app_for_recovery).await;
+                        audio::orphan_recovery::recover_orphan_recordings(app_for_recovery.clone()).await;
+                    if let Some(state) = app_for_recovery.try_state::<state::AppState>() {
+                        if let Err(err) = api::retention::prune_expired(state.db_manager.pool()).await {
+                            log::warn!("Could not check recording retention at startup: {err}");
+                        }
+                    }
                     if !recovered.is_empty() {
                         log::info!("孤儿录音恢复：本次启动处理 {} 条", recovered.len());
                     }
@@ -1601,7 +1605,7 @@ pub fn run() {
                         (engine, lang, home, flow_pause)
                     });
                 if let Some(engine) = saved_engine
-                    .filter(|e| matches!(e.as_str(), "opus" | "hymt2" | "remote" | "custom-api"))
+                    .filter(|e| matches!(e.as_str(), "opus" | "hymt2"))
                 {
                     if let Ok(mut guard) = translation::TRANSLATION_ENGINE.lock() {
                         *guard = engine;
@@ -1640,99 +1644,7 @@ pub fn run() {
             // 避免 sidecar 常驻约 1.5GB 内存。首次使用（翻译/总结/录音）时才加载，
             // 加载/卸载进度通过 model-loading 事件以 toast 提示用户。
 
-            // Restore remote ASR endpoint config from disk (survives app restarts)
-            audio::transcription::load_remote_asr_config_from_disk();
-
-            // 恢复远程服务总开关（存于 tauri-plugin-store 的 settings.json）
-            //
-            // ⚠️ 默认值策略（2026-10-01 按用户要求改为「默认开启」）：
-            //   产品负责人明确要求：**新用户开箱即用走远程**，不要让他们自己去找开关。
-            //   而 0.2.0 之前的默认是 false —— 更糟的是，那份 false 会被**写进 store**，
-            //   之后无论默认值怎么改，老用户读到的都是自己那份 false，永远看不到新默认。
-            //   所以这里做一次**一次性迁移**：用 remote.enabled.defaulted_v2 做标记，
-            //   第一次跑到这段时统一把开关置为 true（只做一次，之后用户的修改一律尊重）。
-            //   —— 旧机器上那份「false」多半是历史遗留（例如 09-30 网络故障时反复拨开关），
-            //      不代表用户的真实意愿；一次性重置比让所有人手工打开更符合预期。
-            {
-                use tauri_plugin_store::StoreExt;
-                match _app.store("settings.json") {
-                    Ok(store) => {
-                        const MIGRATION_KEY: &str = "remote.enabled.defaulted_v2";
-                        let migrated = store
-                            .get(MIGRATION_KEY)
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
-                        let mut migration_failed = false;
-                        let enabled = if migrated {
-                            // 迁移已完成：完全按用户当前设置来（缺失时默认 true）
-                            store
-                                .get("remote.enabled")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(true)
-                        } else {
-                            let previous_enabled = store.get("remote.enabled");
-                            let previous_marker = store.get(MIGRATION_KEY);
-                            store.set("remote.enabled", serde_json::json!(true));
-                            store.set(MIGRATION_KEY, serde_json::json!(true));
-                            match store.save() {
-                                Ok(()) => {
-                                    log::info!(
-                                        "首次运行本版本：远程服务开关已按新策略默认置为开启（一次性迁移，之后尊重用户修改）"
-                                    );
-                                    true
-                                }
-                                Err(e) => {
-                                    migration_failed = true;
-                                    match previous_enabled.as_ref() {
-                                        Some(value) => store.set("remote.enabled", value.clone()),
-                                        None => {
-                                            store.delete("remote.enabled");
-                                        }
-                                    }
-                                    match previous_marker {
-                                        Some(value) => store.set(MIGRATION_KEY, value),
-                                        None => {
-                                            store.delete(MIGRATION_KEY);
-                                        }
-                                    }
-                                    let previous = previous_enabled
-                                        .as_ref()
-                                        .and_then(|v| v.as_bool())
-                                        .unwrap_or(false);
-                                    log::error!(
-                                        "远程开关默认开启迁移写盘失败：{}；本次运行沿用旧值 remote.enabled={}，下启会重试迁移",
-                                        e,
-                                        previous
-                                    );
-                                    previous
-                                }
-                            }
-                        };
-                        audio::transcription::set_remote_enabled(enabled);
-                        log::info!(
-                            "Restored remote.enabled = {} (migrated={}, migration_failed={})",
-                            enabled,
-                            migrated,
-                            migration_failed
-                        );
-                    }
-                    Err(e) => {
-                        // 无法确认磁盘中的用户选择时保持关闭，避免意外产生云端请求。
-                        audio::transcription::set_remote_enabled(false);
-                        log::error!("打开远程开关设置存储失败：{}；本次运行保持关闭", e);
-                    }
-                }
-            }
-
-            // 远程配置（含授权码）加载完成：唤醒等待中的流式通道 warm-up，
-            // 并主动预热一次（此前只靠前端触发，启动竞态下 warm-up 会跑在配置就绪之前，
-            // 空打三炮后放弃、直到用户进设置页才真正预检——2026-09-28 日志实测）。
-            // 幂等：probe 的 5 分钟成功缓存保证重复触发不再真握手。
             audio::transcription::mark_remote_config_loaded();
-            if audio::transcription::remote_enabled() && audio::transcription::is_remote_asr_streaming()
-            {
-                warm_remote_streaming();
-            }
 
             // 恢复字幕悬浮窗的可见状态
             {
@@ -1870,40 +1782,15 @@ pub fn run() {
             translation::commands::get_translation_home_lang,
             translation::commands::set_translation_engine,
             translation::commands::get_translation_engine,
-            set_remote_asr_endpoint,
-            check_remote_asr_health_cmd,
-            warm_remote_streaming,
-            get_remote_asr_config,
-            set_remote_config,
-            set_remote_endpoint,
             get_remote_config,
-            set_remote_model_choice,
-            get_remote_model_choice,
-            set_remote_enabled,
             get_remote_enabled,
-            get_remote_models,
-            list_remote_models,
             clear_all_model_backends,
-            get_remote_usage,
             get_device_id,
-            register_device,
-            redeem_code,
-            get_remote_ledger,
-            get_remote_usage_by_model,
-            get_remote_usage_tasks,
-            submit_feedback,
             collect_diag_log,
             get_log_dir,
             collect_manual_logs,
             diagnostics::open_log_folder,
             diagnostics::get_build_info,
-            tts::tts_synthesize,
-            tts::save_tts_audio,
-            remote_messages::fetch_remote_messages,
-            remote_messages::fetch_notice_documents,
-            remote_messages::fetch_welcome,
-            remote_messages::fetch_important_notice,
-            run_speed_test,
             notifications::commands::get_notification_settings,
             notifications::commands::set_notification_settings,
             notifications::commands::request_notification_permission,
@@ -1952,10 +1839,6 @@ pub fn run() {
             set_audio_processing_flags,
             summary::config::summary_get_config,
             summary::config::summary_save_config,
-            summary::client::summary_test_connection,
-            summary::client::summary_list_models,
-            summary::client::summary_generate,
-            summary::client::summary_cancel,
             summary::local::summary_local_generate,
             summary::storage::summary_save,
             summary::storage::summary_load,

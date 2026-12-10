@@ -179,7 +179,7 @@
     <div class="spectrum">
       <span></span><span></span><span></span><span></span><span></span>
     </div>
-    <div class="brand">VoxMin</div>
+    <div class="brand">ABC Translate</div>
     <div class="mute-indicator" title="麦克风已静音">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"></line><path d="M9 9v6a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"></path><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
     </div>
@@ -228,12 +228,12 @@
 
       var isRecording = false;
 
-      // --- 录音计时：录音中把「VoxMin」品牌文字替换为时长（mm:ss；超 1 小时 h:mm:ss），
+      // --- 录音计时：录音中把「ABC Translate」品牌文字替换为时长（mm:ss；超 1 小时 h:mm:ss），
       // 动态频谱条保留（活的工作状态指示）；停止后恢复品牌文字。
       // 本地计时即可：started/resumed 起走、paused 冻结、stopped 复位；
       // 加载/轮询同步时用后端 get_recording_state 的 active_duration（不含暂停）校准。
       var brandEl = ball.querySelector('.brand');
-      var BRAND_TEXT = brandEl ? brandEl.textContent : 'VoxMin';
+      var BRAND_TEXT = brandEl ? brandEl.textContent : 'ABC Translate';
       var recBaseMs = 0;    // 已累计的有效录音时长（不含暂停）
       var recResumeTs = 0;  // 当前计时段墙钟起点（0 = 暂停中/未录音）
       var recTimerId = null;

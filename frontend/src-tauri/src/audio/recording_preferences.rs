@@ -54,10 +54,11 @@ impl Default for RecordingPreferences {
     }
 }
 
-/// Get the default recordings folder — uses home directory "recordings" on all platforms
+/// Get the default recordings folder — uses the ABC Translate data directory on all platforms
 pub fn get_default_recordings_folder() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("com.abctranslate.app")
         .join("recordings")
 }
 

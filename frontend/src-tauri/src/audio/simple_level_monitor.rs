@@ -208,11 +208,11 @@ fn silence_notification_text(lang: &str, w: &SilenceWarning) -> (String, String)
         });
     }
     let title = match lang {
-        "en" => "VoxMinutes: no sound captured",
-        "ja" => "VoxMinutes：音声が取り込まれていません",
-        "ko" => "VoxMinutes: 소리가 수집되지 않음",
-        "zh-Hant" => "VoxMinutes：沒有錄到聲音",
-        _ => "VoxMinutes：没有录到声音",
+        "en" => "ABC Translate: no sound captured",
+        "ja" => "ABC Translate：音声が取り込まれていません",
+        "ko" => "ABC Translate: 소리가 수집되지 않음",
+        "zh-Hant" => "ABC Translate：沒有錄到聲音",
+        _ => "ABC Translate：没有录到声音",
     };
     (title.to_string(), body)
 }
@@ -639,7 +639,7 @@ mod tests {
         assert!(title.contains("no sound") && body.contains("muted"));
 
         let (title, body) = silence_notification_text("zh-Hant", &w);
-        assert_eq!(title, "VoxMinutes：沒有錄到聲音");
+        assert_eq!(title, "ABC Translate：沒有錄到聲音");
         assert!(body.contains("已連續 30 秒") && body.contains("麥克風處於靜音狀態"));
         assert!(!body.contains("已连续") && !body.contains("没有录到声音"));
     }

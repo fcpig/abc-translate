@@ -40,7 +40,7 @@ fn find_local_sibling_dir(name: &str) -> Option<PathBuf> {
 pub fn resolve_bundle_dir<R: Runtime>(app: &AppHandle<R>, name: &str) -> Option<PathBuf> {
     // 1. Portable layout: backend/ and models/ next to the executable.
     //    This must come before the dev-layout check because the portable
-    //    package may live inside the project tree (e.g. dist/VoxMinutes
+    //    package may live inside the project tree (e.g. dist/ABC Translate
     //    under the repo root), and walking up from the exe would otherwise
     //    wrongly pick the dev backend/models from the project root.
     if let Ok(exe) = std::env::current_exe() {
@@ -103,7 +103,7 @@ pub fn resolve_bundle_dir<R: Runtime>(app: &AppHandle<R>, name: &str) -> Option<
 // sherpa-onnx (the bundled C-API / onnxruntime build) cannot open model files
 // whose path contains non-ASCII (e.g. Chinese) characters on Windows. When the
 // app lives under such a path, we expose the models under a guaranteed-ASCII
-// directory (C:\ProgramData\VoxMinutes\models) — preferring an instant NTFS directory
+// directory (C:\ProgramData\ABC Translate\models) — preferring an instant NTFS directory
 // junction and falling back to copying the ASR model subdirs — and point both
 // the Rust engines and the Python backend (via VOXMINUTES_MODELS_DIR) at it.
 // Pure-ASCII install paths are used as-is (no staging, zero overhead).
@@ -298,7 +298,7 @@ fn try_stage_at(staged: &Path, original: &Path) -> Option<PathBuf> {
 
 /// Resolve a models directory to an ASCII-safe path for native sherpa-onnx.
 /// Returns the input (with any `\\?\` prefix removed) unchanged when it is
-/// already ASCII; otherwise stages to C:\ProgramData\VoxMinutes\models, falling back
+/// already ASCII; otherwise stages to C:\ProgramData\ABC Translate\models, falling back
 /// to a unique per-path directory if the default location is unusable.
 pub fn stage_models_dir_for_native(original: &Path) -> PathBuf {
     let original = strip_verbatim(original);
@@ -332,14 +332,14 @@ pub fn stage_models_dir_for_native(original: &Path) -> PathBuf {
             }
         }
 
-        let primary = PathBuf::from(r"C:\ProgramData\VoxMinutes\models");
+        let primary = PathBuf::from(r"C:\ProgramData\ABC Translate\models");
         if let Some(staged) = try_stage_at(&primary, &original) {
             set_staged_models_dir(&staged);
             return staged;
         }
 
         let fallback = PathBuf::from(format!(
-            r"C:\ProgramData\VoxMinutes\models_{}",
+            r"C:\ProgramData\ABC Translate\models_{}",
             compute_path_hash(&original)
         ));
         log::warn!(

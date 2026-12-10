@@ -345,7 +345,7 @@ jobs:
         # 存储配额满时允许 artifact 上传失败，但不能因此跳过下面的 Release 发布。
         continue-on-error: true
         with:
-          name: voxminutes-windows-${{ env.BUILD_PROFILE }}
+          name: abc-translate-windows-${{ env.BUILD_PROFILE }}
           # 仓库根是 cargo workspace，bundle 产物在 <repo>/target/<profile> 下
           # .exe = 完整安装包，**同时就是自动更新的载荷**；.exe.sig = 配套签名
           path: |

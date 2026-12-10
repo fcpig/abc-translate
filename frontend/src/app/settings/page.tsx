@@ -2,20 +2,17 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { ModelDownloadCard } from '@/components/settings/ModelDownloadCard'
+import { LocalModelSetup } from '@/components/onboarding/LocalModelSetup'
 import { AudioSection } from '@/components/settings/AudioSection'
 import { ExportSection } from '@/components/settings/ExportSection'
-import { WelcomeDialogControl } from '@/components/settings/WelcomeDialogControl'
 import { AboutSection } from '@/components/settings/AboutSection'
-import { CustomApiConfigForm } from '@/components/settings/CustomApiConfigForm'
-import { RemoteServerCard } from '@/components/settings/RemoteServerCard'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { cn } from '@/lib/utils'
 import { useMessages } from '@/i18n/useMessages'
 
-type SettingsTab = 'models' | 'audio' | 'customApi' | 'about'
+type SettingsTab = 'models' | 'audio' | 'about'
 
-const TAB_KEYS: readonly SettingsTab[] = ['models', 'audio', 'customApi', 'about']
+const TAB_KEYS: readonly SettingsTab[] = ['models', 'audio', 'about']
 
 function SettingsPageInner() {
   const t = useMessages()
@@ -31,7 +28,6 @@ function SettingsPageInner() {
   const tabs: { key: SettingsTab; label: string }[] = [
     { key: 'models', label: t.setTabModels },
     { key: 'audio', label: t.setTabAudioExport },
-    { key: 'customApi', label: t.setTabCustomApi },
     { key: 'about', label: t.setTabAbout },
   ]
 
@@ -45,7 +41,6 @@ function SettingsPageInner() {
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {/* 欢迎弹窗：「以后不再打开」勾选框 + 再次打开 */}
-          <WelcomeDialogControl />
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">{t.languageLabel}</span>
             <LanguageSwitcher />
@@ -74,21 +69,11 @@ function SettingsPageInner() {
       {/* 内容区（可滚动，铺满可用宽度） */}
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <div className="flex flex-col gap-6 pt-4 pb-6">
-          {tab === 'models' && <ModelDownloadCard />}
+          {tab === 'models' && <LocalModelSetup showReady />}
           {tab === 'audio' && (
             <>
               <AudioSection />
               <ExportSection />
-            </>
-          )}
-          {tab === 'customApi' && (
-            <>
-              {/* 远程服务器（高级）：自定义网关地址，一般无需修改 */}
-              <RemoteServerCard />
-              <section className="flex flex-col gap-3 rounded-md border border-border/60 p-4">
-                <p className="text-xs text-muted-foreground">{t.setCustomApiDesc}</p>
-                <CustomApiConfigForm />
-              </section>
             </>
           )}
           {tab === 'about' && <AboutSection />}

@@ -49,7 +49,7 @@ const TOTAL_STEPS = 3
 
 /** 各步骤的模型选项（多 id 表示一张卡对应多个模型，如 OPUS-MT 中英双向） */
 const ASR_OPTIONS: string[][] = [['x-asr-480ms'], ['sense-voice']]
-const TRANSLATE_OPTIONS: string[][] = [['opus-mt-zh-en', 'opus-mt-en-zh'], ['hy-mt2-1.8b-q4_k_m']]
+const TRANSLATE_OPTIONS: string[][] = [['opus-mt-zh-en', 'opus-mt-en-zh'], ['hy-mt3-1.8b-q4_k_m']]
 const SUMMARY_OPTIONS: string[][] = [
   ['qwen2.5-3b-instruct-q4_k_m'],
   ['qwen3-4b-instruct-2507-q4_k_m'],

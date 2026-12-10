@@ -4,22 +4,22 @@
 /// Used across database initialization, import, and retranscription.
 
 /// Default translation model.
-pub const DEFAULT_TRANSLATION_MODEL: &str = "hy-mt2-1.8b";
+pub const DEFAULT_TRANSLATION_MODEL: &str = "hy-mt3-1.8b";
 
 /// Translation model filename (Q4_K_M is the recommended quantization for the 1.8B model)
 /// Official GGUF repo: https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF
 pub const TRANSLATION_MODEL_FILENAME: &str = "HY-MT1.5-1.8B-Q4_K_M.gguf";
 
-/// Translation model download URL (HuggingFace — official Tencent Hy-MT2-1.8B-GGUF repo)
+/// Translation model download URL (HuggingFace — official Tencent Hy-MT3-1.8B-GGUF repo)
 pub const TRANSLATION_MODEL_URL: &str =
-    "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf";
+    "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf";
 
 /// Translation model mirror download URL
 pub const TRANSLATION_MODEL_MIRROR_URL: &str =
-    "https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf";
+    "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf";
 
-// === Translation inference parameters (official Hy-MT2 for 1.8B) ===
-// Reference: https://huggingface.co/tencent/Hy-MT2-1.8B
+// === Translation inference parameters (official Hy-MT3 for 1.8B) ===
+// Reference: https://huggingface.co/tencent/Hy-MT3-1.8B
 pub const TRANSLATION_TEMPERATURE: f32 = 0.7;
 pub const TRANSLATION_TOP_K: i32 = 20;
 pub const TRANSLATION_TOP_P: f32 = 0.6;

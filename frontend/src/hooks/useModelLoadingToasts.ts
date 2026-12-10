@@ -74,7 +74,7 @@ export function modelDisplayName(model: string): string {
   if (key.startsWith('x-asr')) name = 'X-ASR'
   else if (key.startsWith('sense-voice')) name = 'SenseVoice'
   else if (key.startsWith('opus-mt')) name = 'OPUS-MT'
-  else if (key.startsWith('hy-mt2')) name = 'Hy-MT2'
+  else if (key.startsWith('hy-mt2')) name = 'Hy-MT3'
   else if (key.includes('qwen2.5-3b')) name = 'Qwen2.5-3B'
   else if (key.includes('qwen3-4b')) name = 'Qwen3-4B-2507'
   else if (key.includes('gemma-3-4b')) name = 'Gemma-3-4B'

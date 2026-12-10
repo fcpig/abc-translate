@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
-import { FileText, History, Settings, Minus, Square, X, Copy, Languages, Eraser, User, Volume2, AlertTriangle } from 'lucide-react'
+import { FileText, History, Settings, Minus, Square, X, Copy, Languages, Eraser, AlertTriangle } from 'lucide-react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -17,14 +17,9 @@ import { useTranscriptionErrorToasts } from '@/hooks/useTranscriptionErrorToasts
 import { useRetranscriptionEvents } from '@/hooks/useRetranscriptionEvents'
 import { useOrphanRecoveryNotice } from '@/hooks/useOrphanRecoveryNotice'
 import { useRecordingTimer } from '@/hooks/useRecorder'
-import { WelcomeDialog } from '@/components/onboarding/WelcomeDialog'
-import { RemoteMessages } from '@/components/RemoteMessages'
-import { UpdateBanner } from '@/components/UpdateBanner'
-import { ImportantNoticeBanner } from '@/components/ImportantNoticeBanner'
-import { LowCreditBanner } from '@/components/LowCreditBanner'
-import { clearAllModelBackends, warmRemoteStreaming, onRecordingError } from '@/services/ipc'
+import { LocalModelSetup } from '@/components/onboarding/LocalModelSetup'
+import { clearAllModelBackends, onRecordingError } from '@/services/ipc'
 import { recordDiagEvent } from '@/lib/frontendDiag'
-import { useRemoteCatalogStore } from '@/stores/remoteCatalogStore'
 import { useAppStore } from '@/state'
 import { useTranslatePageStore } from '@/stores/translatePageStore'
 // ⚠️ 必须由**客户端组件**引入前端日志桥：以前它只在 app/layout.tsx（Server Component）
@@ -35,7 +30,7 @@ import { useTranslatePageStore } from '@/stores/translatePageStore'
 import '@/services/logger'
 
 /**
- * VoxMinutes 应用外壳：无边框窗口的自定义标题栏（拖动区 + 导航 + 窗口控制按钮）。
+ * ABC Translate 应用外壳：无边框窗口的自定义标题栏（拖动区 + 导航 + 窗口控制按钮）。
  * MVP 只有三个入口：实时转录 / 历史记录 / 设置。
  */
 
@@ -43,9 +38,7 @@ const NAV_ITEMS = [
   { href: '/', msgKey: 'navTranscribe', icon: FileText },
   { href: '/history', msgKey: 'navHistory', icon: History },
   { href: '/translate', msgKey: 'navTranslate', icon: Languages },
-  { href: '/tts', msgKey: 'navTts', icon: Volume2 },
   { href: '/settings', msgKey: 'navSettings', icon: Settings },
-  { href: '/account', msgKey: 'navAccount', icon: User },
 ] as const
 
 const appWindow = () => getCurrentWindow()
@@ -149,20 +142,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     getVersion().then(setVersion).catch(() => {})
   }, [])
 
-  // 远程模型目录：初次强刷 + 60s 轮询（后台改了前端实时生效），卸载时停止
-  useEffect(() => {
-    const catalog = useRemoteCatalogStore.getState()
-    catalog.startPolling()
-    void catalog.refresh(true)
-    return () => useRemoteCatalogStore.getState().stopPolling()
-  }, [])
-
-  // 流式识别通道提前预热（fire-and-forget）：把 ~3.5s 的跨境握手挪到启动后的空闲时间，
-  // 点「开始录音」时命中 5 分钟预检缓存即免等待。未配置远程时后端直接跳过。
-  useEffect(() => {
-    warmRemoteStreaming()
-  }, [])
-
   // 录音进行中的全局指示（2026-09-24）：录音/识别都在 Rust 侧跑，切页面不受影响；
   // 这里只做「看得见」——底部栏右侧常驻「● 时长 实时转写中」，任何页面可见，
   // 点击回到实时转录页。时长与录音页主计时器共用 recordingDuration（暂停时冻结）；
@@ -232,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </svg>
             </div>
             <h1 data-tauri-drag-region className="text-sm font-semibold tracking-tight text-foreground/90">
-              VoxMinutes
+              ABC Translate
             </h1>
           </div>
 
@@ -269,20 +248,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* 软件更新提醒横幅（页首，新版本可用时显示）+ 重要信息推送（网关下发，同一条关闭后不再弹出）
-          + 积分不足提醒（低于阈值时显示，三条横幅文档流内上下堆叠） */}
-      <UpdateBanner />
-      <ImportantNoticeBanner />
-      <LowCreditBanner />
-
       <main className="flex-1 overflow-hidden relative">{children}</main>
 
       {/* 欢迎弹窗：欢迎词 + 公告 + 远程/本地模型设置（每次启动弹出，可勾选不再打开） */}
-      <WelcomeDialog />
+      <LocalModelSetup />
 
       {/* 底部栏：左侧技巧/推送轮播；右侧录音中指示（点击回实时转录页）+ 版本号 */}
       <footer className="shrink-0 h-8 flex items-center justify-between gap-3 border-t border-border/60 bg-card/50 backdrop-blur-sm select-none px-4 min-w-0">
-        <RemoteMessages />
+        <span />
         <div className="flex shrink-0 items-center gap-3">
           {isRecording && (
             <button

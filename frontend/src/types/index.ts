@@ -275,7 +275,7 @@ export type TranslationDirection = 'auto' | `${string}-${string}`
  */
 export type TranslateTargetLang = string
 
-/** 翻译引擎：opus = OPUS-MT（快速），hymt2 = Hy-MT2（高质量），remote = 远程网关，custom-api = 自定义 LLM API（与会议总结共享 summary.api_config） */
+/** 翻译引擎：opus = OPUS-MT（快速），hymt2 = Hy-MT3（高质量），remote = 远程网关，custom-api = 自定义 LLM API（与会议总结共享 summary.api_config） */
 export type TranslationEngine = 'opus' | 'hymt2' | 'remote' | 'custom-api'
 
 /** translate-update 事件 payload */
@@ -357,7 +357,7 @@ export interface SummaryLocalModelInfo {
 
 // ── 模型加载 ──────────────────────────────────────────────────────────────────
 
-/** model-loading 事件 payload：模型（ASR / OPUS-MT / Hy-MT2 / 总结 GGUF）实际加载的开始/完成/失败/卸载 */
+/** model-loading 事件 payload：模型（ASR / OPUS-MT / Hy-MT3 / 总结 GGUF）实际加载的开始/完成/失败/卸载 */
 export interface ModelLoadingEvent {
   /** 模型标识（如 x-asr-480ms、sense-voice、opus-mt、GGUF 文件 stem） */
   model: string

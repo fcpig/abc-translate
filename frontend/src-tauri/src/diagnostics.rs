@@ -116,7 +116,7 @@ pub fn collect_diag_log(
 
     let mut out = String::new();
     out.push_str(&format!(
-        "==== VoxMinutes 诊断日志 ====\n版本: {}\n系统: {} {}\n时间: {}\n范围: {}\n文件数: {}\n",
+        "==== ABC Translate 诊断日志 ====\n版本: {}\n系统: {} {}\n时间: {}\n范围: {}\n文件数: {}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -403,7 +403,7 @@ pub fn redact(text: &str) -> String {
 /// 打开应用日志目录（反馈卡「打开日志文件夹」按钮用）。
 ///
 /// 为什么需要：用户报障时我们总要问「日志在哪」，而 Windows 上日志在
-/// `%LOCALAPPDATA%\VoxMinutes\logs`（或安装目录的 logs\），让普通用户自己找很痛苦。
+/// `%LOCALAPPDATA%\ABC Translate\logs`（或安装目录的 logs\），让普通用户自己找很痛苦。
 /// 返回打开的绝对路径，前端可以顺手显示出来。
 #[tauri::command]
 pub async fn open_log_folder() -> Result<String, String> {
