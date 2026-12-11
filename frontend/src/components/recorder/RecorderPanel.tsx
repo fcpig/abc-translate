@@ -692,7 +692,7 @@ export function RecorderControls() {
 /** 单路迷你电平条（原始 RMS，开方缩放便于观察） */
 /**
  * 单路电平条。muted=true 时进入「已静音」外观：
- *   整体压暗 + 灰白 45° 斜纹铺满 + 红色 MicOff 图标。
+ *   整体压暗 + 灰白 45° 斜纹铺满 + MicOff 图标。
  * 为什么用斜纹而不是单纯变色：变色在深色主题下容易被误读成「音量小」，
  * 斜纹是通用的「已屏蔽」符号语言，12px 宽度下也能一眼区分（2026-09-30 用户要求）。
  */
@@ -726,7 +726,7 @@ function LevelMeter({
           <div className="w-full bg-primary transition-[height] duration-75" style={{ height: `${h * 100}%` }} />
         )}
       </div>
-      {muted && <MicOff className="h-3 w-3 shrink-0 text-destructive" />}
+      {muted && <MicOff className="h-3 w-3 shrink-0 text-primary" />}
     </div>
   )
 }
@@ -825,7 +825,7 @@ function SilenceWarningBanner({
   )
 }
 
-/** 右栏上方信息行：空闲时显示录制来源提示；录音时显示计时 + 双路电平 + 真实频谱 */
+/** 右栏上方的录音计时、双路电平和实时频谱。 */
 export function RecorderInfo() {
   const isPaused = useAppStore((s) => s.isPaused)
   const recordingDuration = useAppStore((s) => s.recordingDuration)

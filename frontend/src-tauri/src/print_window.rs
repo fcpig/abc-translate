@@ -54,6 +54,7 @@ pub async fn open_summary_print_window<R: Runtime>(
         WINDOW_LABEL,
         tauri::WebviewUrl::App(WINDOW_URL.into()),
     )
+    .devtools(false)
     .title(&window_title)
     .inner_size(840.0, 1000.0)
     .resizable(true)

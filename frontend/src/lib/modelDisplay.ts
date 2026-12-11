@@ -92,6 +92,8 @@ export function modelDisplayName(id: string, t: Messages, fallback?: string): st
         return t.setModelNameQwen25
       case 'qwen3-4b-instruct-2507-q4_k_m':
         return t.setModelNameQwen3
+      case DEFAULT_LOCAL_MODELS.summary:
+        return 'Qwen3.5-4B'
       case 'gemma-3-4b-it-q4_k_m':
         return t.setModelNameGemma
       default:

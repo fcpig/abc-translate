@@ -270,6 +270,7 @@ async fn get_or_create_window<R: Runtime>(
 
     let window =
         WebviewWindowBuilder::new(app, WINDOW_LABEL, tauri::WebviewUrl::App(WINDOW_URL.into()))
+            .devtools(false)
             .title("")
             .inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
             .min_inner_size(400.0, MIN_WINDOW_HEIGHT)

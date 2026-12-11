@@ -32,7 +32,7 @@ export function AudioSection() {
 
   const openAudioTest = () => {
     sherpaOnnxGetModels().then(useAppStore.getState().setModels).catch(() => {})
-    listAudioDevices().then(setTestDevices).catch(() => setTestDevices([]))
+    listAudioDevices().then((devices) => setTestDevices(devices ?? [])).catch(() => setTestDevices([]))
     setTestOpen(true)
   }
 

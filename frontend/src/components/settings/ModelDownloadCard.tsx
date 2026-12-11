@@ -13,22 +13,17 @@ import type { DownloadableModelInfo } from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingsSection } from './SettingsSection'
 import { useMessages } from '@/i18n/useMessages'
-import { DEFAULT_LOCAL_MODELS, modelDisplayName, formatSize, stageText, modelGroup, modelDesc } from '@/lib/modelDisplay'
+import { DEFAULT_LOCAL_MODELS, modelDisplayName, formatSize, stageText } from '@/lib/modelDisplay'
 import { useModelDownload } from '@/hooks/useModelDownload'
 import { SourceLinksPanel } from '@/components/models/SourceLinks'
-import { useSummaryModelStore } from '@/stores/summaryModelStore'
 
-/** 设置页 Section 1：ASR 模型目录展示 + 模型下载 / 导入 / 取消 / 删除管理 */
+const disclosureClass = 'w-fit cursor-pointer rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring'
+
 export function ModelDownloadCard() {
   const t = useMessages()
-  const summaryModelId = useSummaryModelStore((s) => s.modelId)
-  const setSummaryModelId = useSummaryModelStore((s) => s.setModelId)
   const [modelsDir, setModelsDir] = useState('')
-  // 每个模型行的"链接"面板展开状态（下载源直链，可复制到外部下载器）
-  const [linksOpen, setLinksOpen] = useState<Record<string, boolean>>({})
   const {
     models,
     loading,
@@ -47,17 +42,17 @@ export function ModelDownloadCard() {
       .catch(() => {})
   }, [])
 
-  const hasModelGroups = models.length > 0
   useEffect(() => {
-    if (loading || !hasModelGroups) return
+    if (loading) return
     const id = window.location.hash.slice(1)
     if (id.startsWith('models-')) document.getElementById(id)?.scrollIntoView()
-  }, [loading, hasModelGroups])
+  }, [loading])
 
-  const handleDelete = async (m: DownloadableModelInfo) => {
-    if (!window.confirm(t.setDeleteConfirm.replace('{name}', modelDisplayName(m.id, t, m.display_name)))) return
+  const handleDelete = async (model: DownloadableModelInfo) => {
+    const name = modelDisplayName(model.id, t, model.display_name)
+    if (!window.confirm(t.setDeleteConfirm.replace('{name}', name))) return
     try {
-      await deleteModel(m.id)
+      await deleteModel(model.id)
       toast.success(t.setModelDeleted)
     } catch (e) {
       toast.error(t.setDeleteFailed.replace('{error}', String(e)))
@@ -78,7 +73,6 @@ export function ModelDownloadCard() {
   const handleChangeModelsDir = async () => {
     try {
       const selected = await open({ directory: true, title: t.setModelDir })
-      if (!selected) return
       const dir = typeof selected === 'string' ? selected : selected?.[0]
       if (!dir) return
       const effective = await setModelsDirectoryCustom(dir)
@@ -90,185 +84,128 @@ export function ModelDownloadCard() {
     }
   }
 
-  // 单个模型行（含一句话描述与下载进度条）
-  const renderModel = (m: DownloadableModelInfo, choices?: DownloadableModelInfo[]) => {
-    const progress = progressMap[m.id]
-    const isDownloading = isModelBusy(m)
-    const desc = modelDesc(m.id, t)
-    const name = modelDisplayName(m.id, t, m.display_name)
-    return (
-      <div key={choices ? 'summary' : m.id} className="py-3 first:pt-0 last:pb-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1 basis-52">
-            {choices && choices.length > 1 ? (
-              <Select value={m.id} onValueChange={setSummaryModelId}>
-                <SelectTrigger aria-label={t.setGroupSummary} className="max-w-xs">
-                  <SelectValue>{name}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {choices.map((choice) => (
-                    <SelectItem key={choice.id} value={choice.id}>
-                      {modelDisplayName(choice.id, t, choice.display_name)} · {' '}
-                      {choice.installed ? t.setInstalled : isModelBusy(choice) ? t.setDownloading : formatSize(choice.size_bytes)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <div className="text-sm font-medium">{name}</div>
-            )}
-            {formatSize(m.size_bytes) && (
-              <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                {formatSize(m.size_bytes)}
-              </div>
-            )}
-            {desc && <div className="mt-0.5 text-xs text-muted-foreground">{desc}</div>}
-          </div>
-          {m.installed ? (
-            <Badge variant="success">{t.setInstalled}</Badge>
-          ) : isDownloading ? (
-            <Badge variant="warning">{t.setDownloading}</Badge>
-          ) : (
-            <Badge variant="secondary">{t.setNotInstalled}</Badge>
-          )}
-          {m.installed ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive hover:bg-destructive/10"
-              onClick={() => handleDelete(m)}
-            >
-              {t.comDelete}
-            </Button>
-          ) : isDownloading ? (
-            <Button variant="outline" size="sm" onClick={() => cancelDownload(m.id)}>
-              {t.comCancel}
-            </Button>
-          ) : (
-            <>
-              {/* 不同模型可并行下载/导入；仅同一模型互斥（后端校验） */}
-              <Button variant="outline" size="sm" onClick={() => importModel(m.id)}>
-                {t.setImport}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => importModelFolder(m.id)}>
-                {t.setImportFolder}
-              </Button>
-              <Button size="sm" onClick={() => startDownload(m.id)}>
-                {t.comDownload}
-              </Button>
-            </>
-          )}
-          {/* 链接面板对所有行可用：未安装可选源下载，已安装也可复制链接 */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={() => setLinksOpen((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
-          >
-            {t.setLinks}
-          </Button>
-        </div>
-
-        {/* 下载源直链面板（共享组件，与首启向导同款） */}
-        {linksOpen[m.id] && (
-          <SourceLinksPanel
-            model={m}
-            disabled={m.installed || isDownloading}
-            onUseSource={(i) => startDownload(m.id, i)}
-          />
-        )}
-
-        {/* 下载/导入进度条 */}
-        {isDownloading && (
-          <div className="mt-2">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-primary transition-all"
-                style={{ width: `${Math.min(100, Math.max(0, progress?.percent ?? 0))}%` }}
-              />
-            </div>
-            <div className="mt-1 text-xs tabular-nums text-muted-foreground">
-              {progress ? stageText(progress, t) : t.setDownloadingPending}
-            </div>
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  const groups = (
-    [
-      { key: 'asr', title: t.setGroupAsr },
-      { key: 'translate', title: t.setGroupTranslate },
-      { key: 'summary', title: t.setGroupSummary },
-    ] as const
-  )
-    .map((group) => {
-      const items = models.filter((model) => modelGroup(model.id) === group.key)
-      const defaultModel = items.find((model) => model.id === DEFAULT_LOCAL_MODELS[group.key])
-      const selectedModel = group.key === 'summary'
-        ? items.find((model) => model.id === summaryModelId)
-        : defaultModel
-      return { ...group, items, model: selectedModel ?? defaultModel ?? items[0] }
-    })
-    .filter((g) => g.items.length > 0)
+  const groups = [
+    { key: 'asr', title: t.setGroupAsr, required: true },
+    { key: 'translate', title: t.setGroupTranslate, required: true },
+    { key: 'summary', title: t.setGroupSummary, required: false },
+  ] as const
 
   return (
     <SettingsSection title={t.setAsrModels}>
-      {/* 模型目录 */}
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs text-muted-foreground">{t.setModelDir}</span>
-        <div className="flex items-center gap-2">
-          <Input readOnly className="flex-1 min-w-0" value={modelsDir} placeholder={t.comLoading} />
-          <Button variant="outline" size="sm" className="shrink-0" onClick={handleChangeModelsDir}>
-            {t.setModelDirChange}
-          </Button>
-        </div>
-        <span className="text-xs text-muted-foreground/70">{t.setModelDirHint}</span>
-      </div>
+      {loading ? (
+        <p role="status" className="text-sm text-muted-foreground">{t.comLoading}</p>
+      ) : (
+        <div className="divide-y divide-border/60">
+          {groups.map(({ key, title, required }) => {
+            const id = DEFAULT_LOCAL_MODELS[key]
+            const model = models.find((entry) => entry.id === id)
+            const name = modelDisplayName(id, t, model?.display_name)
+            const size = model && formatSize(model.size_bytes)
+            const busy = model && isModelBusy(model)
+            const progress = progressMap[id]
 
-      {/* 一键清除模型内存 */}
-      <div className="mt-3 flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={handleClearMemory}>
-          {t.setClearMemory}
-        </Button>
-        <span className="text-xs text-muted-foreground">{t.setClearMemoryHint}</span>
-      </div>
-
-      {/* 可下载模型列表（按类别分组） */}
-      <div className="mt-4">
-        {loading ? (
-          <div className="py-3 text-xs text-muted-foreground">{t.comLoading}</div>
-        ) : models.length === 0 ? (
-          <div className="py-3 text-sm text-muted-foreground">{t.setNoModels}</div>
-        ) : (
-          groups.map((g) => (
-            <div id={'models-' + g.key} key={g.key} className="mb-4 scroll-mt-4 last:mb-0">
-              <h3 className="text-xs font-semibold text-muted-foreground mb-1">{g.title}</h3>
-              {g.key === 'summary' && (
-                <p className="mb-2 text-xs text-muted-foreground">{t.setSummaryModelOptional}</p>
-              )}
-              {renderModel(g.model, g.key === 'summary' ? g.items : undefined)}
-              {g.key !== 'summary' && g.items.length > 1 && (
-                <details className="mt-2">
-                  <summary className="w-fit cursor-pointer rounded-sm text-xs text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-                    {t.setMoreLocalModels}
-                  </summary>
-                  <div className="mt-2 divide-y divide-border/60">
-                    {g.items.filter((model) => model.id !== g.model.id).map((model) => renderModel(model))}
+            return (
+              <section
+                key={id}
+                id={'models-' + key}
+                aria-labelledby={'model-title-' + key}
+                className="scroll-mt-4 py-4 first:pt-0"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <h3 id={'model-title-' + key} className="text-sm font-semibold">{title}</h3>
+                      <span className="text-xs text-muted-foreground">
+                        {required ? t.setModelRequired : t.setModelOptional}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {name}{size && <span className="whitespace-nowrap tabular-nums"> · {size}</span>}
+                    </p>
+                    {!required && <p className="mt-1 text-xs text-muted-foreground">{t.setSummaryModelOptional}</p>}
                   </div>
-                </details>
-              )}
-            </div>
-          ))
-        )}
-      </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!model ? (
+                      <span className="text-xs text-muted-foreground">{t.setNoModels}</span>
+                    ) : model.installed ? (
+                      <>
+                        <Badge variant="success">{t.setInstalled}</Badge>
+                        {!required && (
+                          <Button variant="ghost" size="sm" onClick={() => handleDelete(model)}>
+                            {t.comDelete}
+                          </Button>
+                        )}
+                      </>
+                    ) : busy ? (
+                      <Button variant="outline" size="sm" onClick={() => cancelDownload(id)}>
+                        {t.comCancel}
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant={required ? 'default' : 'outline'} onClick={() => startDownload(id)}>
+                        {t.comDownload}
+                      </Button>
+                    )}
+                  </div>
+                </div>
 
-      <div className="mt-4 rounded-md border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
-        {t.setModelNote1}
-        <br />
-        {t.setModelNote2}
-      </div>
+                {model && !model.installed && (
+                  <details className="mt-2">
+                    <summary className={disclosureClass}>{t.setModelDownloadOptions}</summary>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => importModel(id)}>
+                        {t.setImport}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => importModelFolder(id)}>
+                        {t.setImportFolder}
+                      </Button>
+                    </div>
+                    <SourceLinksPanel
+                      model={model}
+                      disabled={!!busy}
+                      onUseSource={(index) => startDownload(id, index)}
+                    />
+                  </details>
+                )}
+
+                {busy && !model.installed && (
+                  <div className="mt-2">
+                    <progress
+                      className="block h-1.5 w-full overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+                      aria-labelledby={'model-title-' + key}
+                      max={100}
+                      value={progress?.percent ?? 0}
+                    />
+                    <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                      {progress ? stageText(progress, t) : t.setDownloadingPending}
+                    </p>
+                  </div>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
+
+      <details className="border-t border-border/60 pt-3">
+        <summary className={disclosureClass}>{t.setTabAdvanced}</summary>
+        <div className="mt-3 space-y-3">
+          <div>
+            <label htmlFor="local-model-directory" className="text-xs text-muted-foreground">{t.setModelDir}</label>
+            <div className="mt-1 flex items-center gap-2">
+              <Input id="local-model-directory" readOnly className="min-w-0 flex-1" value={modelsDir} />
+              <Button variant="outline" size="sm" className="shrink-0" onClick={handleChangeModelsDir}>
+                {t.setModelDirChange}
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={handleClearMemory}>
+              {t.setClearMemory}
+            </Button>
+            <span className="text-xs text-muted-foreground">{t.setClearMemoryHint}</span>
+          </div>
+        </div>
+      </details>
     </SettingsSection>
   )
 }

@@ -8,6 +8,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <body className="h-screen overflow-hidden">
+        <script src="/desktop-interactions.js" />
         <AppShell>{children}</AppShell>
         <Toaster position="bottom-center" richColors closeButton className="pointer-events-none" />
       </body>
