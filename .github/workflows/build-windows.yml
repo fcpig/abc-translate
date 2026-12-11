@@ -169,18 +169,25 @@ jobs:
       # ── 侧车（externalBin）───────────────────────────────────────────────
       # Tauri 按 target triple 找 binaries/<name>-<triple>[.exe]，
       # 少一个都会在 `tauri build` 阶段直接报错。
-      - name: Build llama-helper sidecar
-        run: cargo build --profile ${{ env.BUILD_PROFILE }} -p llama-helper
-
       - name: Download ffmpeg.exe
         shell: pwsh
         run: |
           $dst = "frontend/src-tauri/binaries"
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          $ffmpegUrl = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+          $ffmpegSha256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+          curl.exe --fail --location --retry 3 --retry-delay 2 --output ffmpeg.zip $ffmpegUrl
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the pinned FFmpeg release." }
+          if ((Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash -ne $ffmpegSha256) {
+            throw "FFmpeg release archive SHA-256 mismatch."
+          }
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg -Force
           $bin = Get-ChildItem -Path ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $bin -or $bin.Length -eq 0) { throw "FFmpeg archive did not contain ffmpeg.exe." }
           Copy-Item $bin.FullName "$dst/ffmpeg-x86_64-pc-windows-msvc.exe" -Force
+
+      - name: Build llama-helper sidecar
+        run: cargo build --profile ${{ env.BUILD_PROFILE }} -p llama-helper
 
       - name: Stage sidecars into binaries/
         shell: pwsh
