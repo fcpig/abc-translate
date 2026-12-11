@@ -26,9 +26,10 @@ import { useMessages } from '@/i18n/useMessages'
 import { useRemoteModelChoiceStore } from '@/stores/remoteModelChoiceStore'
 import { recordDiagEvent } from '@/lib/frontendDiag'
 import { markRecordingStart, markRecordingStop } from '@/lib/lastRecordingWindow'
+import { DEFAULT_LOCAL_MODELS } from '@/lib/modelDisplay'
 import { toast } from 'sonner'
 
-export const DEFAULT_ASR_MODEL = 'x-asr-480ms'
+export const DEFAULT_ASR_MODEL = DEFAULT_LOCAL_MODELS.asr
 
 /** 「远程模型」在前端的占位名。真实远程模型 id 由 useRemoteModelChoice 解析，
  *  这里只是让 UI 有一个稳定的「走远程」标记（后端识别 qwen3-asr-remote 前缀）。 */
@@ -45,6 +46,11 @@ export interface StartOptions {
   micDeviceName?: string | null
   systemDeviceName?: string | null
   language?: string
+}
+
+export interface RecordingStartError {
+  stage: 'model' | 'setup' | 'audio'
+  detail: string
 }
 
 // CJK（含日文假名、韩文音节）前后不加空格
@@ -306,13 +312,14 @@ export function useRecorder() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** 选择模型 + 设备后开始录音 */
+  /** 按本次模型和设备配置开始录音，将失败阶段交给录音页展示。 */
   const startRecording = useCallback(
-    async (options: StartOptions) => {
+    async (options: StartOptions): Promise<RecordingStartError | undefined> => {
       if (startingRef.current) return
       startingRef.current = true
       setProcessing(true)
       setAsrModelStatus('loading')
+      let stage: RecordingStartError['stage'] = 'setup'
       try {
         let modelToUse = options.modelName || DEFAULT_ASR_MODEL
         // 前端「远程模型」占位名统一映射到后端识别的 qwen3-asr-remote
@@ -330,9 +337,11 @@ export function useRecorder() {
 
         // 先写语言偏好：SenseVoice 引擎在模型加载时读取该偏好构造识别器
         if (options.language) {
-          await setLanguagePreference(options.language).catch(() => {})
+          await setLanguagePreference(options.language)
         }
+        stage = 'model'
         await sherpaOnnxLoadModel(modelToUse)
+        stage = 'setup'
         await apiSaveTranscriptConfig(
           modelToUse.startsWith('x-asr-')
             ? 'x-asr'
@@ -349,14 +358,15 @@ export function useRecorder() {
 
         const title = generateRecordingTitle(tRef.current.recDefaultTitle)
         setMeetingName(title)
+        stage = 'audio'
         clearTranscripts()
         await ipcStartRecording(title, options.micDeviceName, options.systemDeviceName)
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
         setRecording(false)
         setProcessing(false)
-        setAsrModelStatus('error')
-        toast.error(tRef.current.recStartFailed, { description: msg })
+        setAsrModelStatus(stage === 'audio' ? 'loaded' : 'error')
+        return { stage, detail: msg }
       } finally {
         startingRef.current = false
       }

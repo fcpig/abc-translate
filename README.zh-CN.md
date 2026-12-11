@@ -127,11 +127,11 @@ VoxMinutes 是一款**本地优先**的桌面会议助手（Windows，Tauri 2）
 
 - **双路录音**：系统声音和麦克风同时采集、自动混音。线上会议、网课、访谈、面对面讨论，两边的话都不漏。
 - **实时流式转写**：两种本地 ASR 引擎可选，说话的同时文字就出来了
-  - `X-ASR`（中英双语纯流式，480ms chunk，低延迟）
+  - `X-ASR`（中英双语纯流式，960ms INT8 chunk，低延迟）
   - `SenseVoice`（中/英/日/韩/粤多语言，VAD 伪流式）
 - **实时翻译**：句级流水线，译文逐字流式显示，13 种目标语言
   - `OPUS-MT`：轻量快速，中英互译
-  - `Hy-MT2`（腾讯混元）：更高质量，13 种目标语言
+  - `Hy-MT3`（腾讯混元）：更高质量，13 种目标语言
 - **桌面悬浮字幕**：独立字幕窗始终置顶、可拖动、行数与字号可调（可回溯最近 50 段），看外语会议像看带字幕的视频
 - **语音朗读（辅助功能）**：可把**已有**的转写原文与译文朗读出来，覆盖 **31 种语言**、可选音色（独立页面，可试听与保存音频）——**不介入实时转录**
 - **AI 会议纪要**：本地 GGUF 大模型（Qwen / Gemma）离线生成主题、结论与待办；也可接入你自己的 API 或网页 AI
@@ -151,16 +151,16 @@ VoxMinutes 是一款**本地优先**的桌面会议助手（Windows，Tauri 2）
 | 模型 | 用途 | 大小 | 下载源 |
 |------|------|------|--------|
 | SenseVoice（sherpa-onnx） | ASR：中/英/日/韩/粤 | ~854 MB | GitHub Releases / gh-proxy |
-| X-ASR 480ms（sherpa-onnx） | ASR：中英纯流式 | ~557 MB | GitHub Releases / gh-proxy |
+| X-ASR 960ms INT8（sherpa-onnx） | ASR：中英纯流式 | ~134 MB | GitHub Releases / gh-proxy |
 | OPUS-MT 中→英 / 英→中 | 翻译（快速） | 各 ~113 MB | HuggingFace / hf-mirror / ModelScope |
-| Hy-MT2-1.8B（腾讯混元） | 翻译（高质量，13 种目标语言） | ~1.1 GB | HuggingFace / hf-mirror |
+| Hy-MT3-1.8B Q4_K_M（腾讯混元） | 翻译（高质量，13 种目标语言） | ~1.35 GB | HuggingFace / hf-mirror |
 | Qwen2.5-3B-Instruct | 会议总结（较小较快） | ~2.1 GB | HuggingFace / hf-mirror / ModelScope |
 | Qwen3-4B-Instruct-2507 | 会议总结（质量更好） | ~2.5 GB | HuggingFace / hf-mirror |
 | Gemma-3-4B-it | 会议总结（英文较强） | ~2.5 GB | HuggingFace / hf-mirror |
 
 说明：
 
-- 全部模型为 Q4/int8 量化，**纯 CPU 即可运行**，不需要独立显卡（建议 8 线程以上）；Hy-MT2 实时翻译约 2~4 秒/句，ASR 实时转写 RTF ≈ 0.25
+- 全部模型为 Q4/int8 量化，**纯 CPU 即可运行**，不需要独立显卡（建议 8 线程以上）
 - 模型文件存放在应用模型目录，可在设置页查看、删除、导入（`.tar.bz2` / `.tar.gz` / `.zip` 压缩包或 `.gguf` 文件）
 - 仅支持上表注册的模型，暂不支持自定义模型
 
@@ -182,9 +182,11 @@ VoxMinutes 是一款**本地优先**的桌面会议助手（Windows，Tauri 2）
 应用内下载较慢时，可把链接复制到下载器（迅雷 / IDM / aria2），完成后在「设置 → 模型」点「导入」安装（支持 `.tar.bz2` / `.tar.gz` / `.zip` 压缩包、`.gguf` 文件、已备齐文件的模型文件夹）：
 
 - **SenseVoice**（.tar.bz2）：[GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2) / [gh-proxy 镜像](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2)
-- **X-ASR 480ms**（.tar.bz2）：[GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2) / [gh-proxy 镜像](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2)
+- **X-ASR 960ms INT8**（.tar.bz2）：[GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2) / [gh-proxy 镜像](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2)
 - **OPUS-MT 中→英**（需 `encoder_model_int8.onnx`、`decoder_model_merged_int8.onnx`、`tokenizer.json` 三个文件）：[HuggingFace](https://huggingface.co/Xenova/opus-mt-zh-en) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-zh-en)；**英→中**：[HuggingFace](https://huggingface.co/Xenova/opus-mt-en-zh) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-en-zh)
-- **Hy-MT2-1.8B**（.gguf）：[HuggingFace](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf) / [hf-mirror 镜像](https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf)
+- **Hy-MT3-1.8B Q4_K_M**（.gguf）：[HuggingFace](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf) / [hf-mirror 镜像](https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf)
+
+应用会先检查「设置」中当前使用的模型目录。已有文件可直接复用。X-ASR 请保留官方压缩包解出的 `sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05` 子目录。将 `Hy-MT3-1.8B-Q4_K_M.gguf` 放在模型目录内，或放在其中的 `hy-mt3-1.8b` 子目录内。
 - **Qwen2.5-3B-Instruct**（.gguf）：[HuggingFace](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [hf-mirror 镜像](https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [ModelScope](https://modelscope.cn/models/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/master/qwen2.5-3b-instruct-q4_k_m.gguf)
 - **Qwen3-4B-Instruct-2507**（.gguf）：[HuggingFace](https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf) / [hf-mirror 镜像](https://hf-mirror.com/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf)
 - **Gemma-3-4B-it**（.gguf）：[HuggingFace](https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf) / [hf-mirror 镜像](https://hf-mirror.com/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf)
@@ -232,7 +234,7 @@ pnpm tauri:dev
   - Windows：`powershell -File frontend/scripts/prepare-windows-sidecars.ps1`（自动下载 ffmpeg.exe 并编译 llama-helper.exe）
   - macOS：把本机 `ffmpeg` 软链过去，例如
     `ln -sf "$(which ffmpeg)" frontend/src-tauri/binaries/ffmpeg-aarch64-apple-darwin`
-- **llama-helper**（本地 LLM：Hy-MT2 翻译 / 本地会议总结，编译需要 libclang）：
+- **llama-helper**（本地 LLM：Hy-MT3 翻译 / 本地会议总结，编译需要 libclang）：
 
 ```powershell
 $env:LIBCLANG_PATH = "<项目根>\.tooling\llvm\bin"
@@ -249,7 +251,7 @@ copy target\release\llama-helper.exe frontend\src-tauri\binaries\llama-helper-x8
 | 桌面框架 | Tauri 2 + Next.js（静态导出）+ React + Tailwind CSS |
 | 系统层 | Rust |
 | ASR | sherpa-onnx（SenseVoice / X-ASR，ONNX Runtime）；可选云端 ASR |
-| 机器翻译 | OPUS-MT（ONNX Runtime）/ Hy-MT2（llama.cpp sidecar）；可选云端翻译 |
+| 机器翻译 | OPUS-MT（ONNX Runtime）/ Hy-MT3（llama.cpp sidecar）；可选云端翻译 |
 | 会议总结 | llama.cpp sidecar（GGUF，Qwen / Gemma）+ OpenAI 兼容远程 API |
 | 数据库 | SQLite |
 

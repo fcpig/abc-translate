@@ -34,9 +34,15 @@ function urlHost(url?: string | null): string | null {
 /** 模型 id → 类别（ASR / 翻译 / 总结），用于分组展示 */
 export type ModelGroup = 'asr' | 'translate' | 'summary'
 
+export const DEFAULT_LOCAL_MODELS = {
+  asr: 'x-asr-960ms',
+  translate: 'hy-mt3-1.8b-q4_k_m',
+  summary: 'qwen3.5-4b-q4_k_m',
+} as const
+
 export function modelGroup(id: string): ModelGroup {
-  if (id === 'sense-voice' || id === 'x-asr-480ms') return 'asr'
-  if (id.startsWith('opus-mt-') || id.startsWith('hy-mt2-')) return 'translate'
+  if (id === 'sense-voice' || id === 'x-asr-960ms') return 'asr'
+  if (id.startsWith('opus-mt-') || id.startsWith('hy-mt3-')) return 'translate'
   return 'summary'
 }
 
@@ -45,7 +51,7 @@ export function modelDesc(id: string, t: Messages): string | null {
   switch (id) {
     case 'sense-voice':
       return t.setModelDescSenseVoice
-    case 'x-asr-480ms':
+    case 'x-asr-960ms':
       return t.setModelDescXAsr
     case 'opus-mt-zh-en':
     case 'opus-mt-en-zh':
@@ -74,7 +80,7 @@ export function modelDisplayName(id: string, t: Messages, fallback?: string): st
     switch (id) {
       case 'sense-voice':
         return t.setModelNameSenseVoice
-      case 'x-asr-480ms':
+      case 'x-asr-960ms':
         return t.setModelNameXAsr
       case 'opus-mt-zh-en':
         return t.setModelNameOpusZhEn

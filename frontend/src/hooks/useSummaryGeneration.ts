@@ -4,24 +4,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   onSummaryStream,
-  summaryCancel,
-  summaryGenerate,
   summaryLocalGenerate,
   summarySave,
 } from '@/services/ipc'
 import { useMessages } from '@/i18n/useMessages'
-import type { SummaryApiConfig } from '@/types'
 
-export type SummaryGenerateMethod = 'api' | 'local' | 'remote'
 
 /** 发起一次总结生成所需的全部参数（prompt 为已拼接转写内容的完整 prompt） */
 export interface SummaryGenerateParams {
-  method: SummaryGenerateMethod
   prompt: string
-  apiConfig?: SummaryApiConfig | null
   localModelId?: string
-  /** method === 'remote' 时走网关的远程 LLM 模型 id（kind=translate 的远程模型目录） */
-  remoteModelId?: string
 }
 
 /**
@@ -50,8 +42,7 @@ export function useSummaryGeneration(
   /** 思维链全文（2026-09-24）：面板里可折叠展示「AI 思考过程」，参考 mig 的
    *  AiSummaryResultPanel（amber 折叠块）。同样**绝不并入 result**。 */
   const [thinking, setThinking] = useState('')
-  /** 失败信息（2026-10-17）：本地总结失败时把 code 一起暴露给结果面板，
-   *  用于给「改用云端总结」入口 —— 只提示，绝不自动切换。 */
+  /** 本地生成失败信息，供结果面板显示。 */
   const [error, setError] = useState<{ text: string; code?: string } | null>(null)
   const requestIdRef = useRef<string | null>(null)
   const resultRef = useRef('')
@@ -123,23 +114,6 @@ export function useSummaryGeneration(
   const start = useCallback(
     async (params: SummaryGenerateParams) => {
       const requestId = crypto.randomUUID()
-      // remote：走网关（protocol='gateway'，endpoint/apiKey 由后端从远程服务配置补全）
-      const apiConfig: SummaryApiConfig | null =
-        params.method === 'remote'
-          ? { protocol: 'gateway', endpoint: '', apiKey: '', model: params.remoteModelId ?? '' }
-          : (params.apiConfig ?? null)
-      // 思考模式的思维链**算在 completion 配额里**（2026-09-24 实测：4096 被推理吃光→正文 0 字），
-      // 所以总结要留足正文余量。网关侧对 summary 另有 8192 兜底，这里保持一致。
-      // ⚠️ 本地 llama-helper 的上下文固定 8192：提示词（长会议可达 2~3k token）+
-      // 输出 8192 会直接顶穿上下文（2026-10-17 实测 2596 token 提示词）；本地给 3072
-      // 足够写完整纪要，也给预填充/生成留出余量，避免无谓的长耗时。
-      const invokePromise =
-        params.method === 'local'
-          ? summaryLocalGenerate(requestId, params.prompt, {
-              maxTokens: 3072,
-              modelId: params.localModelId || undefined,
-            })
-          : summaryGenerate(requestId, apiConfig!, params.prompt, { maxTokens: 8192 })
       requestIdRef.current = requestId
       resultRef.current = ''
       thinkRef.current = ''
@@ -150,7 +124,10 @@ export function useSummaryGeneration(
       setError(null)
       setStreaming(true)
       try {
-        await invokePromise
+        await summaryLocalGenerate(requestId, params.prompt, {
+          maxTokens: 3072,
+          modelId: params.localModelId,
+        })
       } catch (e) {
         if (requestIdRef.current === requestId) requestIdRef.current = null
         setStreaming(false)
@@ -161,10 +138,8 @@ export function useSummaryGeneration(
   )
 
   const stop = useCallback(() => {
-    const requestId = requestIdRef.current
     requestIdRef.current = null
     setStreaming(false)
-    if (requestId) summaryCancel(requestId).catch(() => {})
   }, [])
 
   /** 清空结果（重新生成前调用） */

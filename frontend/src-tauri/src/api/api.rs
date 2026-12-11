@@ -203,9 +203,6 @@ pub async fn api_get_recordings<R: Runtime>(
         auth_token.is_some()
     );
     let pool = state.db_manager.pool();
-    if let Err(err) = super::retention::prune_expired(pool).await {
-        log::warn!("Could not check the recording retention period: {err}");
-    }
 
     let recordings: Result<Vec<Recording>, sqlx::Error> =
         RecordingsRepository::get_recordings(pool).await;
@@ -370,13 +367,6 @@ pub async fn api_get_recording<R: Runtime>(
     );
 
     let pool = state.db_manager.pool();
-    sqlx::query("UPDATE recordings SET last_opened_at = datetime('now') WHERE id = ?")
-        .bind(&recording_id)
-        .execute(pool)
-        .await
-        .map_err(|err| err.to_string())?;
-
-
     match RecordingsRepository::get_recording(pool, &recording_id).await {
         Ok(Some(RecordingWithSegments {
             recording,
@@ -796,7 +786,12 @@ pub async fn api_get_transcript_config<R: Runtime>(
     let model = SettingsRepository::get(pool, "transcript.model")
         .await
         .map_err(|e| e.to_string())?
-        .unwrap_or_else(|| "sense-voice".to_string());
+        .unwrap_or_else(|| crate::config::X_ASR_MODEL_ID.to_string());
+    let model = if model == "x-asr-480ms" {
+        crate::config::X_ASR_MODEL_ID.to_string()
+    } else {
+        model
+    };
     let api_key = SettingsRepository::get(pool, "transcript.api_key")
         .await
         .map_err(|e| e.to_string())?;

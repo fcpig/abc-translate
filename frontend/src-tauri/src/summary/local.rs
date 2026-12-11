@@ -11,6 +11,7 @@ use tauri::{AppHandle, Runtime};
 
 use super::client::{emit_error, emit_event, CANCEL};
 use crate::llama_sidecar::{self, GenerateParams};
+use crate::model_download::QWEN35_SUMMARY_MODEL_DIR;
 
 /// Pick the summary model directory for a request. An explicit `model_id`
 /// must be one of `SUMMARY_MODEL_IDS`; without one, fall back to the first
@@ -32,24 +33,21 @@ fn resolve_model_dir(model_id: Option<&str>) -> Result<&'static str, String> {
     }
 }
 
-/// 按模型目录名判断模型家族，用于选择聊天模板。
-/// 注册表目录名约定：qwen2.5-3b-instruct / qwen3-4b-instruct-2507 / gemma-3-4b-it。
-fn model_family(dir_name: &str) -> &'static str {
-    if dir_name.contains("gemma") {
-        "gemma"
-    } else {
-        // qwen 及未知家族默认走 ChatML（<|im_start|>）模板
-        "qwen"
-    }
-}
-
 /// 裸 prompt（模板 + 转写拼接）包装为模型对应的聊天模板，并给出停止 token。
 /// 实测：不包装时 Qwen 系列会在总结完成后继续复读自身输出直到 max_tokens。
 fn wrap_chat_prompt(dir_name: &str, prompt: &str) -> (String, Vec<String>) {
-    match model_family(dir_name) {
-        "gemma" => (
+    match dir_name {
+        dir if dir.contains("gemma") => (
             format!("<start_of_turn>user\n{prompt}<end_of_turn>\n<start_of_turn>model\n"),
             vec!["<end_of_turn>".to_string()],
+        ),
+        QWEN35_SUMMARY_MODEL_DIR => (
+            // Qwen3.5 官方模板在 enable_thinking=false 时用空思考块开始回复。
+            format!(
+                "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\n{}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+                prompt.trim()
+            ),
+            vec!["<|im_end|>".to_string()],
         ),
         _ => (
             format!(
@@ -302,4 +300,18 @@ pub async fn summary_local_generate<R: Runtime>(
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{wrap_chat_prompt, QWEN35_SUMMARY_MODEL_DIR};
+
+    #[test]
+    fn qwen35_summary_starts_with_an_empty_thinking_block() {
+        let (prompt, stops) = wrap_chat_prompt(QWEN35_SUMMARY_MODEL_DIR, " 已确认会议结论。 ");
+        assert!(prompt.ends_with(
+            "<|im_start|>user\n已确认会议结论。<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        ));
+        assert_eq!(stops, ["<|im_end|>"]);
+    }
 }

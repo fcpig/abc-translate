@@ -7905,6 +7905,7 @@ dependencies = [
  "rubato 0.15.0",
  "serde",
  "serde_json",
+ "sha2",
  "sherpa-onnx",
  "silero",
  "sqlx",

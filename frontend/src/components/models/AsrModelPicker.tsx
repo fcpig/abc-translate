@@ -1,27 +1,26 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useAppStore } from '@/state'
 import { getRemoteEnabled } from '@/services/ipc'
 import { useMessages } from '@/i18n/useMessages'
 import {
   useRemoteModelChoice,
   remoteModelDisplayName,
-  formatModelPrice,
 } from '@/lib/remoteModelChoice'
-import { pickLangSegment } from '@/lib/langSegment'
-import { useLanguageStore } from '@/stores/languageStore'
 import { cn } from '@/lib/utils'
 import { ModelSelectCard, type ModelCardBadge } from '@/components/models/ModelSelectCard'
 import { AsrLanguagePicker } from '@/components/models/AsrLanguagePicker'
 import { LOCAL_ASR_LANGUAGE_SUPPORT } from '@/lib/asrLanguages'
-import { Cloud, HardDrive } from 'lucide-react'
+import { HardDrive } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ModelInfo } from '@/types'
 
 /** 「远程」占位名归一化：后端写回的 qwen3-asr-remote* 统一视为前端占位名 'remote' */
 export function normalizeAsrModelName(name: string | null | undefined): string {
   if (!name) return ''
+  if (name === 'x-asr-480ms') return 'x-asr-960ms'
   if (name === 'remote' || name.startsWith('qwen3-asr-remote')) return 'remote'
   return name
 }
@@ -177,14 +176,9 @@ export function AsrModelPicker({
   showLanguagePicker = true,
 }: AsrModelPickerProps) {
   const t = useMessages()
-  const lang = useLanguageStore((s) => s.language)
-  const { localModels, remoteAsr, remoteEnabled, supportedLanguages } = useAsrModelOptions(scene)
+  const { localModels, supportedLanguages } = useAsrModelOptions(scene)
   const supported = supportedLanguages(value)
   const supportedKey = supported.join(',')
-
-  // 注：原先这里还有一块「按余额估算还能录多久」的 state + effect，
-  // 2026-10-02 已随 UI 一起搬到 components/recorder/CreditEstimate.tsx
-  // （用户要求那块提示显示在「开始录音」同一行的左侧）。
 
   // 模型切换后，原先选的语言可能不再受支持（例如从 Deepgram 的日语切到 MiMo 的中/英）
   // → 自动回落 auto，避免把上游不认识的代码发上去。
@@ -259,64 +253,11 @@ export function AsrModelPicker({
             )
           })}
         </div>
-      </div>
-
-      {/* ── 远程模型区（中性底色分区 + 推荐引导；选中态高亮在卡片上） ── */}
-      <div className="space-y-1.5 rounded-lg border border-border/60 bg-muted/30 p-2.5">
-        <GroupHeader
-          icon={<Cloud className="h-4 w-4" />}
-          title={t.recAsrGroupRemote}
-          badge={t.recBadgeRemote}
-        />
-        {/* 远程模型的好处（引导用户使用远程） */}
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t.recRemoteBenefits}</p>
-
-        {!remoteEnabled ? (
-          <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
-            {t.recRemoteEnableGuide}
-          </p>
-        ) : remoteAsr.models.length === 0 ? (
-          !remoteAsr.loading && (
-            <p className="text-[11px] text-amber-700">
-              {scene === 'realtime' ? t.recRemoteNoStreaming : t.recRemoteNoBatch}
-            </p>
-          )
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {remoteAsr.models.map((m) => {
-              const badges: ModelCardBadge[] = [
-                { text: t.recBadgeRemote, tone: 'remote' as const },
-                m.mode === 'streaming'
-                  ? { text: t.recBadgeStreaming, tone: 'streaming' as const }
-                  : { text: t.recBadgeBatch, tone: 'batch' as const },
-                ...(m.recommended
-                  ? [{ text: t.recRecommended.trim(), tone: 'recommended' as const }]
-                  : []),
-              ]
-              const active = normalizeAsrModelName(value) === 'remote' && remoteAsr.value === m.id
-              return (
-                <ModelSelectCard
-                  key={m.id}
-                  title={remoteModelDisplayName(m)}
-                  badges={badges}
-                  tags={m.tags}
-                  languages={m.languages ? t.recLangSupported.replace('{list}', pickLangSegment(m.languages, lang)) : undefined}
-                  collapsibleLanguages
-                  priceLabel={formatModelPrice(m, t)}
-                  active={active}
-                  onClick={() => {
-                    // 先切换远程子模型（写后端选择），再激活「远程」占位选择
-                    remoteAsr.set(m.id)
-                    onChange('remote')
-                  }}
-                />
-              )
-            })}
-          </div>
+        {(localModels.length === 0 || localModels.some((model) => model.status === 'Missing')) && (
+          <Link href="/settings?tab=models#models-asr" className="inline-block text-xs text-primary underline underline-offset-2">
+            {t.setGroupAsr}
+          </Link>
         )}
-
-        {/* 额度预估已搬到「录音设置弹窗」底部按钮行的左侧（2026-10-02 用户要求）——
-            见 components/recorder/CreditEstimate.tsx。这里不再渲染，避免同一信息出现两次。 */}
       </div>
 
       {/* 识别语言：紧挨模型区底部的紧凑单行（小标题 + 紧凑下拉，不再独占一个大区块），

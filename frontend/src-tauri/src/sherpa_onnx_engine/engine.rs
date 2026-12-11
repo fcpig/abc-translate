@@ -102,21 +102,21 @@ pub struct XAsrOnlineEngine {
 
 impl XAsrOnlineEngine {
     /// Create an X-ASR streaming engine from a model directory containing:
-    ///   encoder.onnx  decoder.onnx  joiner.onnx  tokens.txt  [bpe.model]
+    ///   encoder.int8.onnx  decoder.onnx  joiner.int8.onnx  tokens.txt  [bpe.model]
     pub fn create_x_asr(model_dir: &Path, model_name: &str) -> Result<Self> {
         let model_dir = strip_verbatim_prefix(model_dir);
-        let encoder = model_dir.join("encoder.onnx");
+        let encoder = model_dir.join("encoder.int8.onnx");
         let decoder = model_dir.join("decoder.onnx");
-        let joiner = model_dir.join("joiner.onnx");
+        let joiner = model_dir.join("joiner.int8.onnx");
         let tokens = model_dir.join("tokens.txt");
 
         for (name, p) in &[
-            ("encoder.onnx", &encoder),
+            ("encoder.int8.onnx", &encoder),
             ("decoder.onnx", &decoder),
-            ("joiner.onnx", &joiner),
+            ("joiner.int8.onnx", &joiner),
             ("tokens.txt", &tokens),
         ] {
-            if !p.exists() {
+            if !p.is_file() {
                 return Err(anyhow!("{} not found at {}", name, p.display()));
             }
         }
@@ -170,10 +170,9 @@ impl XAsrOnlineEngine {
 
     /// Validate that a directory contains the required X-ASR model files.
     pub fn validate_model_dir(model_dir: &Path) -> bool {
-        model_dir.join("encoder.onnx").exists()
-            && model_dir.join("decoder.onnx").exists()
-            && model_dir.join("joiner.onnx").exists()
-            && model_dir.join("tokens.txt").exists()
+        crate::config::X_ASR_REQUIRED_FILES
+            .iter()
+            .all(|file| std::fs::metadata(model_dir.join(file)).is_ok_and(|m| m.is_file() && m.len() > 0))
     }
 }
 
@@ -223,14 +222,13 @@ mod tests {
         Ok((samples, rate))
     }
 
-    /// X-ASR 解码速度基准：480ms 流式块喂 example_audio.wav，输出 RTF。
+    /// X-ASR 解码速度基准：960ms 流式块喂 example_audio.wav，输出 RTF。
     /// 手动运行：cargo test -p voxminutes bench_x_asr -- --ignored --nocapture
     #[test]
     #[ignore]
     fn bench_x_asr_decode_speed() {
-        let model_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-            "../../models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05",
-        );
+        let model_dir = crate::sherpa_onnx_engine::commands::resolved_models_dir()
+            .join(crate::config::X_ASR_MODEL_DIR);
         if !model_dir.exists() {
             eprintln!("model dir missing, skipping");
             return;
@@ -241,13 +239,13 @@ mod tests {
         let audio_secs = samples_16k.len() as f64 / 16000.0;
 
         let t0 = Instant::now();
-        let engine =
-            XAsrOnlineEngine::create_x_asr(&model_dir, "x-asr-480ms").expect("load engine");
+        let engine = XAsrOnlineEngine::create_x_asr(&model_dir, crate::config::X_ASR_MODEL_ID)
+            .expect("load engine");
         eprintln!("engine load time: {:?}", t0.elapsed());
 
         let stream = engine.recognizer.create_stream();
         let t1 = Instant::now();
-        for chunk in samples_16k.chunks(7680) {
+        for chunk in samples_16k.chunks(15360) {
             stream.accept_waveform(16000, chunk);
             while engine.recognizer.is_ready(&stream) {
                 engine.recognizer.decode(&stream);

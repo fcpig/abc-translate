@@ -125,11 +125,11 @@ VoxMinutes は**ローカルファースト**のデスクトップ会議アシ�
 
 - **2系統の同時録音**：システム音声とマイクを同時に取り込み、自動でミックス。オンライン会議、オンライン講義、インタビュー、対面の打ち合わせまで、どちらの声も漏らしません。
 - **リアルタイム・ストリーミング文字起こし**：2つのローカル ASR エンジンから選択でき、話した瞬間に文字が出ます
-  - `X-ASR`（中英バイリンガルの完全ストリーミング、480ms チャンク、低遅延）
+  - `X-ASR`（中英バイリンガルの完全ストリーミング、960ms INT8 チャンク、低遅延）
   - `SenseVoice`（中/英/日/韓/広東語の多言語、VAD 疑似ストリーミング）
 - **リアルタイム翻訳**：文単位のパイプライン、訳文をトークン単位でストリーミング表示、13 のターゲット言語
   - `OPUS-MT`：軽量・高速、中英翻訳
-  - `Hy-MT2`（Tencent Hunyuan）：より高品質、13 のターゲット言語
+  - `Hy-MT3`（Tencent Hunyuan）：より高品質、13 のターゲット言語
 - **デスクトップ字幕**：常に最前面に浮かぶ独立した字幕ウィンドウ。ドラッグで移動でき、行数と文字サイズを調整可能（直近 50 セグメントまで遡れます）。外国語の会議が字幕付きの動画のように見られます
 - **読み上げ（補助機能）**：**既存の**文字起こし・訳文を読み上げます。**31 言語**に対応し、音色も選択可能（専用ページで試聴・音声の保存）——**リアルタイム文字起こしには介在しません**
 - **AI 議事録**：ローカル GGUF LLM（Qwen / Gemma）がトピック・結論・アクションアイテムをオフラインで生成。自分の API や Web AI をつなぐこともできます
@@ -149,16 +149,16 @@ VoxMinutes は**ローカルファースト**のデスクトップ会議アシ�
 | モデル | 用途 | サイズ | ダウンロードソース |
 |------|------|------|--------|
 | SenseVoice（sherpa-onnx） | ASR：中/英/日/韓/広東語 | ~854 MB | GitHub Releases / gh-proxy |
-| X-ASR 480ms（sherpa-onnx） | ASR：中英ストリーミング | ~557 MB | GitHub Releases / gh-proxy |
+| X-ASR 960ms INT8（sherpa-onnx） | ASR：中英ストリーミング | ~134 MB | GitHub Releases / gh-proxy |
 | OPUS-MT 中→英 / 英→中 | 翻訳（高速） | 各 ~113 MB | HuggingFace / hf-mirror / ModelScope |
-| Hy-MT2-1.8B（Tencent Hunyuan） | 翻訳（高品質、13 のターゲット言語） | ~1.1 GB | HuggingFace / hf-mirror |
+| Hy-MT3-1.8B Q4_K_M（Tencent Hunyuan） | 翻訳（高品質、13 のターゲット言語） | ~1.35 GB | HuggingFace / hf-mirror |
 | Qwen2.5-3B-Instruct | 議事録（小型・高速） | ~2.1 GB | HuggingFace / hf-mirror / ModelScope |
 | Qwen3-4B-Instruct-2507 | 議事録（より高品質） | ~2.5 GB | HuggingFace / hf-mirror |
 | Gemma-3-4B-it | 議事録（英語に強い） | ~2.5 GB | HuggingFace / hf-mirror |
 
 説明：
 
-- すべてのモデルは Q4/int8 量子化済みで、**CPU のみで動作**します（独立した GPU は不要、8 スレッド以上を推奨）。Hy-MT2 のリアルタイム翻訳は1文あたり約 2〜4 秒、ASR のリアルタイム文字起こしは RTF ≈ 0.25
+- すべてのモデルは Q4/int8 量子化済みで、**CPU のみで動作**します（独立した GPU は不要、8 スレッド以上を推奨）
 - モデルファイルはアプリのモデルディレクトリに保存され、設定画面で確認・削除・インポート（`.tar.bz2` / `.tar.gz` / `.zip` 圧縮ファイルまたは `.gguf` ファイル）ができます
 - 上記の登録済みモデルのみサポートし、カスタムモデルには現時点で対応していません
 
@@ -180,9 +180,9 @@ VoxMinutes は**ローカルファースト**のデスクトップ会議アシ�
 アプリ内ダウンロードが遅い場合は、リンクをダウンロードマネージャー（迅雷 / IDM / aria2）にコピーし、完了後に「設定 → モデル」で「インポート」をクリックしてインストールしてください（`.tar.bz2` / `.tar.gz` / `.zip` 圧縮ファイル、`.gguf` ファイル、必要なファイルが揃ったモデルフォルダに対応）：
 
 - **SenseVoice**（.tar.bz2）：[GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2) / [gh-proxy ミラー](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2)
-- **X-ASR 480ms**（.tar.bz2）：[GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2) / [gh-proxy ミラー](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2)
+- **X-ASR 960ms INT8**（.tar.bz2）：[GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2) / [gh-proxy ミラー](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2)
 - **OPUS-MT 中→英**（`encoder_model_int8.onnx`、`decoder_model_merged_int8.onnx`、`tokenizer.json` の3ファイルが必要）：[HuggingFace](https://huggingface.co/Xenova/opus-mt-zh-en) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-zh-en)；**英→中**：[HuggingFace](https://huggingface.co/Xenova/opus-mt-en-zh) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-en-zh)
-- **Hy-MT2-1.8B**（.gguf）：[HuggingFace](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf) / [hf-mirror ミラー](https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf)
+- **Hy-MT3-1.8B Q4_K_M**（.gguf）：[HuggingFace](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf) / [hf-mirror ミラー](https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf)
 - **Qwen2.5-3B-Instruct**（.gguf）：[HuggingFace](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [hf-mirror ミラー](https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [ModelScope](https://modelscope.cn/models/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/master/qwen2.5-3b-instruct-q4_k_m.gguf)
 - **Qwen3-4B-Instruct-2507**（.gguf）：[HuggingFace](https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf) / [hf-mirror ミラー](https://hf-mirror.com/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf)
 - **Gemma-3-4B-it**（.gguf）：[HuggingFace](https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf) / [hf-mirror ミラー](https://hf-mirror.com/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf)
@@ -230,7 +230,7 @@ pnpm tauri:dev
   - Windows：`powershell -File frontend/scripts/prepare-windows-sidecars.ps1`（ffmpeg.exe を自動ダウンロードし、llama-helper.exe をビルドします）
   - macOS：ローカルの `ffmpeg` をシンボリックリンクします。例：
     `ln -sf "$(which ffmpeg)" frontend/src-tauri/binaries/ffmpeg-aarch64-apple-darwin`
-- **llama-helper**（ローカル LLM：Hy-MT2 翻訳 / ローカル議事録。ビルドには libclang が必要）：
+- **llama-helper**（ローカル LLM：Hy-MT3 翻訳 / ローカル議事録。ビルドには libclang が必要）：
 
 ```powershell
 $env:LIBCLANG_PATH = "<リポジトリルート>\.tooling\llvm\bin"
@@ -247,7 +247,7 @@ copy target\release\llama-helper.exe frontend\src-tauri\binaries\llama-helper-x8
 | デスクトップ | Tauri 2 + Next.js（静的エクスポート）+ React + Tailwind CSS |
 | システム | Rust |
 | ASR | sherpa-onnx（SenseVoice / X-ASR、ONNX Runtime）；任意のクラウド ASR |
-| 翻訳 | OPUS-MT（ONNX Runtime）/ Hy-MT2（llama.cpp サイドカー）；任意のクラウド翻訳 |
+| 翻訳 | OPUS-MT（ONNX Runtime）/ Hy-MT3（llama.cpp サイドカー）；任意のクラウド翻訳 |
 | 議事録 | llama.cpp サイドカー（GGUF、Qwen / Gemma）+ OpenAI 互換リモート API |
 | データベース | SQLite |
 

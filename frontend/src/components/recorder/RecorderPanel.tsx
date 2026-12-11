@@ -1,12 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { Mic, Square, Pause, Play, MicOff, Speaker, Languages, Captions, Info, AlertTriangle } from 'lucide-react'
 import { useAppStore } from '@/state'
-import { useRecorder, REMOTE_ASR_PLACEHOLDER } from '@/hooks/useRecorder'
+import { DEFAULT_ASR_MODEL, useRecorder, type RecordingStartError } from '@/hooks/useRecorder'
 import { useAudioLevel } from '@/hooks/useAudioLevel'
 import {
   sherpaOnnxGetModels,
@@ -37,17 +37,17 @@ import type { SilenceWarning } from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AudioSpectrumBars } from './AudioSpectrumBars'
-import { RecordingSetupDialog, type RecordingSetup } from './RecordingSetupDialog'
+import { RecordingSetupDialog } from './RecordingSetupDialog'
 import { useMessages } from '@/i18n/useMessages'
 import { useLanguageStore } from '@/stores/languageStore'
 import { getTranslateTargetLangs, translateTargetLangLabel, defaultTargetLang } from '@/lib/translateTargetLangs'
-import { availableTranslationEngines, fetchCustomApiConfigured } from '@/lib/translationEngines'
+import { availableTranslationEngines } from '@/lib/translationEngines'
 import { useRemoteModelChoice, remoteModelDisplayName, formatModelPrice } from '@/lib/remoteModelChoice'
 import { useAsrModelOptions } from '@/components/models/AsrModelPicker'
 import { languageLabel, LOCAL_ASR_LANGUAGE_SUPPORT } from '@/lib/asrLanguages'
 import { pickLangSegment } from '@/lib/langSegment'
 import { cn } from '@/lib/utils'
-import type { ModelInfo, TranslationEngine, DownloadableModelInfo } from '@/types'
+import type { TranslationEngine, DownloadableModelInfo } from '@/types'
 
 function formatDuration(totalSeconds: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -57,46 +57,29 @@ function formatDuration(totalSeconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}`
 }
 
-/** 初始化模型列表并回填已保存的模型选择 */
+/** 初始化模型列表和录音配置。 */
 function useRecorderInit() {
   const setModels = useAppStore((s) => s.setModels)
   const setSelectedModel = useAppStore((s) => s.setSelectedModel)
+  const [modelCheck, setModelCheck] = useState<'checking' | 'ready' | { detail: string }>('checking')
+
+  const refreshModels = useCallback(async () => {
+    setModelCheck('checking')
+    try {
+      setModels(await sherpaOnnxGetModels())
+      setModelCheck('ready')
+    } catch (error) {
+      setModelCheck({ detail: error instanceof Error ? error.message : String(error) })
+    }
+  }, [setModels])
 
   useEffect(() => {
-    sherpaOnnxGetModels()
-      .then((list) => {
-        setModels(list)
-        return list
-      })
-      .catch(() => [] as ModelInfo[])
-      .then(async (list) => {
-        try {
-          const cfg = await apiGetTranscriptConfig()
-          if (cfg?.model) {
-            // 远程占位名（qwen3-asr-remote*）不在本地模型列表里，需单独识别——
-            // 否则会被下面的 firstAvailable 兜底成 X-ASR，导致信息卡显示与实际引擎不符
-            const isRemoteCfg =
-              cfg.provider === 'remote-qwen3-asr' || cfg.model.startsWith('qwen3-asr-remote')
-            if (isRemoteCfg || list.some((m) => m.name === cfg.model)) {
-              setSelectedModel(cfg.model)
-              return
-            }
-          }
-        } catch {}
-        // ── 默认选中谁（用户 2026-09-30 明确的四档规则）────────────────────
-        //   1. 上次选过且仍然可用        → 用它（上面的 cfg 分支已 return）
-        //   2. 远程服务已开启            → 选推荐的远程流式模型
-        //   3. 否则                      → 第一个【已安装】的本地模型
-        //   4. 都没有                    → 不选（此前会回退到 DEFAULT_ASR_MODEL，
-        //      而那是个**没下载**的模型名，新机器上等于默认选了个用不了的模型）
-        const remoteOn = await getRemoteEnabled().catch(() => false)
-        if (remoteOn) {
-          setSelectedModel(REMOTE_ASR_PLACEHOLDER)
-          return
-        }
-        const firstAvailable = list.find((m) => !m.hidden && !m.is_remote && m.status !== 'Missing')
-        setSelectedModel(firstAvailable?.name ?? '')
-      })
+    void refreshModels()
+    // 恢复正在录制的会话信息。新会话在启动时写入实际使用的模型。
+    apiGetTranscriptConfig().then((config) => {
+      const { asrModelStatus } = useAppStore.getState()
+      if (config?.model && asrModelStatus === 'idle') setSelectedModel(config.model)
+    }).catch(() => {})
 
     getDefaultAudioDevices()
       .then((d) => useAppStore.getState().setDefaultDevices(d))
@@ -124,50 +107,34 @@ function useRecorderInit() {
         useAppStore.getState().setTranslateTargetLang(target)
         if (target !== l) ipcSetTranslationTargetLang(target).catch(() => {})
       })
-  }, [setModels, setSelectedModel])
+  }, [refreshModels, setSelectedModel])
 
-  // 模型下载完成后刷新模型列表（修复：引导下载完模型仍显示「未下载」/ 不自动选中）
+  // 引导或设置下载完模型后，重新检查是否可开始录音。
   useEffect(() => {
     let disposed = false
     let unlisten: (() => void) | undefined
     onModelDownloadProgress((p) => {
-      if (p.stage === 'done') {
-        sherpaOnnxGetModels()
-          .then((list) => {
-            setModels(list)
-            // 若当前未选中任何可用模型，自动选中第一个已下载的
-            // （远程占位名不在本地列表里但同样是有效选择，不能因此被改回本地模型）
-            const cur = useAppStore.getState().selectedModel
-            const isRemoteSel = cur === 'remote' || cur.startsWith('qwen3-asr-remote')
-            const stillAvailable = isRemoteSel || list.some((m) => m.name === cur && m.status !== 'Missing')
-            if (!stillAvailable) {
-              const first = list.find((m) => !m.hidden && !m.is_remote && m.status !== 'Missing')
-              if (first) setSelectedModel(first.name)
-            }
-          })
-          .catch(() => {})
-      }
+      if (p.stage === 'done') void refreshModels()
     }).then((fn) => {
       if (disposed) fn()
       else unlisten = fn
-    })
+    }).catch(() => {})
     return () => {
       disposed = true
       unlisten?.()
     }
-  }, [setModels, setSelectedModel])
+  }, [refreshModels])
+
+  return { modelCheck, refreshModels }
 }
 
-/** 左栏：开始/停止按钮（开始前仅此一个）+ 录音中的暂停/静音 + 当前配置信息 */
-/** 次要开关按钮的「已开启」样式（2026-10-17 用户反馈：左栏多个实心红按钮太刺眼）。
- *  只有主操作（开始/停止录音）保持实心红；静音/翻译/字幕等状态按钮用
- *  浅红底 + 红字 + 红描边，既表达"已开启"，又不抢主操作的视觉权重。 */
+/** 静音、翻译和字幕开关启用时使用淡色底，保留主操作的视觉权重。 */
 const SOFT_ACTIVE_BTN =
   'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary shadow-none'
 
 export function RecorderControls() {
   const { isRecording, isPaused, isProcessing, shutdownProgress, shutdownMessage, startRecording, stopRecording, togglePause } = useRecorder()
-  useRecorderInit()
+  const { modelCheck, refreshModels } = useRecorderInit()
   const t = useMessages()
 
   const selectedModel = useAppStore((s) => s.selectedModel)
@@ -183,7 +150,7 @@ export function RecorderControls() {
   const setTranslateTargetLang = useAppStore((s) => s.setTranslateTargetLang)
   const setTranslationEngine = useAppStore((s) => s.setTranslationEngine)
 
-  const [setupOpen, setSetupOpen] = useState(false)
+  const [startError, setStartError] = useState<RecordingStartError>()
   const [subtitleVisible, setSubtitleVisible] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   // 信息卡 fixed 定位锚点（打开时按按钮位置计算一次）
@@ -191,7 +158,6 @@ export function RecorderControls() {
   const [infoPos, setInfoPos] = useState<{ left: number; top: number } | null>(null)
   const [translationModels, setTranslationModels] = useState<DownloadableModelInfo[] | null>(null)
   const [remoteEnabled, setRemoteEnabled] = useState(false)
-  const [customApiConfigured, setCustomApiConfigured] = useState(false)
   const home = useLanguageStore((s) => s.language)
 
   // 当前识别模型（录音信息区与热切换回落共用）
@@ -291,13 +257,6 @@ export function RecorderControls() {
       .catch(() => setRemoteEnabled(false))
   }, [])
 
-  // 自定义 API 引擎是否在引擎下拉中显示（开启翻译时刷新一次，设置页改动后可见）
-  useEffect(() => {
-    fetchCustomApiConfigured()
-      .then(setCustomApiConfigured)
-      .catch(() => setCustomApiConfigured(false))
-  }, [translateEnabled])
-
   // 未加载完成时先显示全部引擎，加载后按已下载过滤
   const translationEngines = translationModels === null
     ? (['opus', 'hymt2'] as const)
@@ -353,7 +312,6 @@ export function RecorderControls() {
     ...(translationEngines.includes('opus') ? ['opus'] : []),
     ...(translationEngines.includes('hymt2') ? ['hymt2'] : []),
     ...(remoteEnabled ? remoteTranslate.models.map((m) => `remote:${m.id}`) : []),
-    ...(customApiConfigured ? ['custom-api'] : []),
   ]
 
   // 目标语言选项按引擎动态生成（全量，不排除 home）；zh/en 沿用既有文案，其余用语言名
@@ -367,37 +325,37 @@ export function RecorderControls() {
           : translateTargetLangLabel(code, t),
   }))
 
-  const handleConfirmSetup = (setup: RecordingSetup) => {
-    // 只更新 store：set_mic_mute 需要活动录音（开始前调用会失败），
-    // 录音开始后由 useRecorder 的 onRecordingStarted 把该状态下发到音频管线
-    setMicMuted(setup.micMuted)
-    // 记住这次选的识别模型 —— 此前只在 useRecorder.startRecording 里落库，
-    // 结果是「在确认弹窗里换了模型但没真按开始录音」= 选择丢失（用户 2026-09-30 反馈）。
-    // 这里改成确认时就写，做到「没开始录音也记住」。
-    if (setup.modelName) {
-      // ⚠️ 必须先归一化（2026-10-02 真机 bug）：
-      //   AsrModelPicker 会把模型名归一化成字面量 'remote'
-      //   （见 AsrModelPicker.normalizeAsrModelName），而这里原先直接拿它去
-      //   startsWith('qwen3-asr-remote') → **判成非远程** → 存成
-      //   provider='sherpaonnx', model='remote' 这种错配，
-      //   下次启动本地引擎就会去加载一个名叫 "remote" 的本地模型，必然失败。
-      //   日志实证：api_save_transcript_config called (native): provider='sherpaonnx', model='remote'
-      const normalized = setup.modelName === 'remote' ? REMOTE_ASR_PLACEHOLDER : setup.modelName
-      const isRemote = normalized.startsWith(REMOTE_ASR_PLACEHOLDER)
-      apiSaveTranscriptConfig(
-        isRemote ? 'remote-qwen3-asr' : normalized.startsWith('x-asr-') ? 'x-asr' : 'sherpaonnx',
-        normalized,
-        null,
-        isRemote ? remoteAsr.value || null : null
-      ).catch(() => {})
+  const defaultModel = localModels.find((model) => model.name === DEFAULT_ASR_MODEL)
+  const modelReady = defaultModel?.status === 'Available' || defaultModel?.status === 'Loaded'
+  const canStart = modelCheck === 'ready' && modelReady && !isProcessing
+
+  const handleConfirmSetup = async () => {
+    if (!canStart) return
+    setStartError(undefined)
+    // 兼容旧版存储的静音偏好，首次录音保持默认静音。
+    try {
+      const saved = localStorage.getItem('vox.recordingMicMute')
+      setMicMuted(saved !== '0' && saved !== 'false')
+    } catch {
+      setMicMuted(true)
     }
-    startRecording({
-      modelName: setup.modelName,
-      micDeviceName: setup.micDeviceName,
-      systemDeviceName: setup.systemDeviceName,
-      language: setup.language,
-    })
+    const error = await startRecording({ modelName: DEFAULT_ASR_MODEL, language: 'auto' })
+    setStartError(error)
+    if (error?.stage === 'model') void refreshModels()
   }
+
+  const modelCheckFailed = typeof modelCheck === 'object'
+  const modelMissing = modelCheck === 'ready' && !modelReady
+  const issue = modelCheckFailed
+    ? { title: t.recModelCheckFailed, message: t.recStartSetupHelp, detail: modelCheck.detail }
+    : modelMissing
+      ? { title: t.recNoModelTitle, message: t.recNoModelPost }
+      : startError && {
+        title: t.recStartFailed,
+        message: startError.stage === 'model' ? t.recStartModelHelp
+          : startError.stage === 'audio' ? t.recStartAudioHelp : t.recStartSetupHelp,
+        detail: startError.detail,
+      }
 
   const handleToggleMicMute = async () => {
     const next = !isMicMuted
@@ -431,7 +389,7 @@ export function RecorderControls() {
     ? selectedRemoteAsr
       ? remoteModelDisplayName(selectedRemoteAsr)
       : t.recRemoteModel
-    : selectedModel === 'x-asr-480ms'
+    : selectedModel === 'x-asr-960ms'
       ? t.recModelXAsr + t.mdLocalSuffix
       : selectedModel === 'sense-voice'
         ? t.recModelSenseVoice + t.mdLocalSuffix
@@ -481,7 +439,7 @@ export function RecorderControls() {
     <div className="flex flex-col gap-3 shrink-0">
       {/* 主按钮 */}
       {isRecording ? (
-        <Button variant="destructive" size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={stopRecording} disabled={isProcessing}>
+        <Button size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={stopRecording} disabled={isProcessing}>
           <Square className="h-4 w-4 fill-current" />
           {isProcessing
             ? shutdownProgress != null && shutdownProgress > 0
@@ -490,10 +448,46 @@ export function RecorderControls() {
             : t.recStop}
         </Button>
       ) : (
-        <Button size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={() => setSetupOpen(true)} disabled={isProcessing}>
-          <Mic className="h-4 w-4" />
-          {isProcessing ? t.recPreparing : t.recStart}
-        </Button>
+        <div className="flex w-full flex-col items-center gap-3 px-2">
+          <RecordingSetupDialog
+            onConfirm={handleConfirmSetup}
+            trigger={
+              <Button className="h-12 min-w-[200px] max-w-full px-6 text-base" disabled={!canStart}>
+                <Mic />
+                {isProcessing ? t.recPreparing : t.recStart}
+              </Button>
+            }
+          />
+          {modelCheck === 'checking' && !startError && (
+            <p role="status" className="text-xs text-muted-foreground">{t.comLoading}</p>
+          )}
+          {issue && (
+            <div role="alert" className="w-full max-w-md rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <p className="font-medium">{issue.title}</p>
+              <p className="mt-1">{issue.message}</p>
+              {issue.detail && (
+                <p className="mt-1 max-h-24 overflow-y-auto break-words text-xs">{issue.detail}</p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                {(modelMissing || startError?.stage === 'model') && (
+                  <Link href="/settings?tab=models" className="font-medium underline underline-offset-2">
+                    {t.recNoModelLink}
+                  </Link>
+                )}
+                {startError?.stage === 'audio' && (
+                  <Link href="/settings?tab=audio" className="font-medium underline underline-offset-2">
+                    {t.recAudioDevices}
+                  </Link>
+                )}
+                {(modelMissing || modelCheckFailed) && (
+                  <button type="button" onClick={() => void refreshModels()} className="font-medium underline underline-offset-2">
+                    {t.comRetry}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
       {isRecording && isProcessing && shutdownMessage && (
         <p className="max-w-[240px] text-xs text-muted-foreground">{shutdownMessage}</p>
@@ -607,7 +601,6 @@ export function RecorderControls() {
                       ))}
                     </optgroup>
                   )}
-                  {customApiConfigured && <option value="custom-api">{t.recEngineCustomApi}</option>}
                   {/* 兜底：当前值不在选项里（如远程目录未加载完）时显示占位，避免 select 空白 */}
                   {!translateModelOptionValues.includes(translateModelValue) && (
                     <option value={translateModelValue}>
@@ -692,8 +685,6 @@ export function RecorderControls() {
           )}
         </div>
       )}
-
-      <RecordingSetupDialog open={setupOpen} onOpenChange={setSetupOpen} onConfirm={handleConfirmSetup} />
     </div>
   )
 }
@@ -747,7 +738,7 @@ const MIC_HINT_DISMISSED_KEY = 'recorder.micHintDismissed'
  * 录音中「连续没有声音」提醒（后端 simple_level_monitor 检测，30 秒无声推一次、
  * 有声音后推 cleared）。以前录了 9 分钟全是静音界面也毫无提示，用户只能事后发现没字。
  */
-function useSilenceWarning(isRecording: boolean) {
+function useSilenceWarning() {
   const [warning, setWarning] = useState<SilenceWarning | null>(null)
 
   useEffect(() => {
@@ -762,10 +753,6 @@ function useSilenceWarning(isRecording: boolean) {
       unlistens.forEach((fn) => fn())
     }
   }, [])
-
-  useEffect(() => {
-    if (!isRecording) setWarning(null)
-  }, [isRecording])
 
   return { warning, dismiss: () => setWarning(null) }
 }
@@ -840,11 +827,9 @@ function SilenceWarningBanner({
 
 /** 右栏上方信息行：空闲时显示录制来源提示；录音时显示计时 + 双路电平 + 真实频谱 */
 export function RecorderInfo() {
-  const isRecording = useAppStore((s) => s.isRecording)
   const isPaused = useAppStore((s) => s.isPaused)
   const recordingDuration = useAppStore((s) => s.recordingDuration)
   const audioLevels = useAppStore((s) => s.audioLevels)
-  const models = useAppStore((s) => s.models)
   const isMicMuted = useAppStore((s) => s.isMicMuted)
   const setMicMuted = useAppStore((s) => s.setMicMuted)
   const t = useMessages()
@@ -863,7 +848,7 @@ export function RecorderInfo() {
   }
 
   useAudioLevel()
-  const silence = useSilenceWarning(isRecording)
+  const silence = useSilenceWarning()
 
   /** 点提示语直接取消静音（省得用户去找按钮）。失败则回滚，避免状态与后端不一致。 */
   const handleUnmuteMic = async () => {
@@ -873,32 +858,6 @@ export function RecorderInfo() {
     } catch {
       setMicMuted(true)
     }
-  }
-
-  const anyModelInstalled = models.some((m) => !m.hidden && !m.is_remote && m.status !== 'Missing')
-
-  if (!isRecording) {
-    // 空闲时在开始按钮旁提示录制来源（开始录音后此区域被计时器替换，提示自然消失）；
-    // 未安装模型时同时显示警告
-    return (
-      <div className="flex flex-col gap-2">
-        <p className="flex h-8 items-center text-xs text-muted-foreground">
-          {t.recSourceHint}
-        </p>
-        {!anyModelInstalled && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
-            <div className="text-sm font-medium text-amber-800">{t.recNoModelTitle}</div>
-            <div className="mt-0.5 text-sm text-amber-700">
-              {t.recNoModelPre}{' '}
-              <Link href="/settings" className="text-primary underline">
-                {t.recNoModelLink}
-              </Link>{' '}
-              {t.recNoModelPost}
-            </div>
-          </div>
-        )}
-      </div>
-    )
   }
 
   return (

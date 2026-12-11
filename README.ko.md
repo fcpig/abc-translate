@@ -125,11 +125,11 @@ VoxMinutes는 **로컬 우선** 데스크톱 회의 어시스턴트(Windows, Tau
 
 - **2채널 녹음**: 시스템 오디오와 마이크를 동시에 수집하고 자동으로 믹싱합니다. 온라인 회의, 온라인 강의, 인터뷰, 대면 토론까지 어느 쪽 말도 놓치지 않습니다.
 - **실시간 스트리밍 받아쓰기**: 두 가지 로컬 ASR 엔진 중 선택, 말하는 동시에 글이 나옵니다
-  - `X-ASR`(중·영 이중 언어 완전 스트리밍, 480ms 청크, 낮은 지연)
+  - `X-ASR`(중·영 이중 언어 완전 스트리밍, 960ms INT8 청크, 낮은 지연)
   - `SenseVoice`(중/영/일/한/광둥어 다국어, VAD 유사 스트리밍)
 - **실시간 번역**: 문장 단위 파이프라인, 번역문이 글자 단위로 스트리밍 표시, 13개 대상 언어
   - `OPUS-MT`: 가볍고 빠름, 중·영 상호 번역
-  - `Hy-MT2`(텐센트 Hunyuan): 더 높은 품질, 13개 대상 언어
+  - `Hy-MT3`(텐센트 Hunyuan): 더 높은 품질, 13개 대상 언어
 - **데스크톱 자막**: 항상 최상단에 표시되는 독립 자막 창, 드래그 가능, 줄 수와 글자 크기 조절(최근 50개 문단 되돌아보기), 외국어 회의가 자막 있는 영상처럼 편해집니다
 - **음성 읽기(보조 기능)**: **이미 만들어진** 원문과 번역문을 읽어 줍니다. **31개 언어** 지원, 음색(목소리) 선택 가능(전용 페이지에서 미리 듣기·오디오 저장) — **실시간 받아쓰기에는 관여하지 않습니다**
 - **AI 회의록**: 로컬 GGUF 대형 모델(Qwen / Gemma)로 주제, 결론, 할 일을 오프라인 생성. 직접 준비한 API나 웹 AI를 연결할 수도 있습니다
@@ -149,16 +149,16 @@ VoxMinutes는 **로컬 우선** 데스크톱 회의 어시스턴트(Windows, Tau
 | 모델 | 용도 | 크기 | 다운로드 소스 |
 |------|------|------|--------|
 | SenseVoice (sherpa-onnx) | ASR: 중/영/일/한/광둥어 | ~854 MB | GitHub Releases / gh-proxy |
-| X-ASR 480ms (sherpa-onnx) | ASR: 중·영 완전 스트리밍 | ~557 MB | GitHub Releases / gh-proxy |
+| X-ASR 960ms INT8 (sherpa-onnx) | ASR: 중·영 완전 스트리밍 | ~134 MB | GitHub Releases / gh-proxy |
 | OPUS-MT 중→영 / 영→중 | 번역(빠름) | 각 ~113 MB | HuggingFace / hf-mirror / ModelScope |
-| Hy-MT2-1.8B (텐센트 Hunyuan) | 번역(고품질, 13개 대상 언어) | ~1.1 GB | HuggingFace / hf-mirror |
+| Hy-MT3-1.8B Q4_K_M (텐센트 Hunyuan) | 번역(고품질, 13개 대상 언어) | ~1.35 GB | HuggingFace / hf-mirror |
 | Qwen2.5-3B-Instruct | 회의 요약(작고 빠름) | ~2.1 GB | HuggingFace / hf-mirror / ModelScope |
 | Qwen3-4B-Instruct-2507 | 회의 요약(더 나은 품질) | ~2.5 GB | HuggingFace / hf-mirror |
 | Gemma-3-4B-it | 회의 요약(영어에 강함) | ~2.5 GB | HuggingFace / hf-mirror |
 
 설명:
 
-- 모든 모델은 Q4/int8 양자화이며 **CPU만으로 실행**됩니다. 그래픽카드가 필요 없고 8스레드 이상을 권장합니다. Hy-MT2 실시간 번역은 문장당 약 2~4초, ASR 실시간 받아쓰기 RTF ≈ 0.25
+- 모든 모델은 Q4/int8 양자화이며 **CPU만으로 실행**됩니다. 그래픽카드가 필요 없고 8스레드 이상을 권장합니다
 - 모델 파일은 앱의 모델 디렉터리에 저장되며, 설정 페이지에서 확인, 삭제, 가져오기할 수 있습니다(`.tar.bz2` / `.tar.gz` / `.zip` 압축 파일 또는 `.gguf` 파일)
 - 위 표에 등록된 모델만 지원하며, 사용자 정의 모델은 아직 지원하지 않습니다
 
@@ -180,9 +180,9 @@ VoxMinutes는 **로컬 우선** 데스크톱 회의 어시스턴트(Windows, Tau
 앱 내 다운로드가 느릴 때는 링크를 다운로드 프로그램(迅雷 / IDM / aria2)에 복사해 받은 뒤 '설정 → 모델'에서 '가져오기'를 눌러 설치하세요(`.tar.bz2` / `.tar.gz` / `.zip` 압축 파일, `.gguf` 파일, 파일이 모두 준비된 모델 폴더 지원):
 
 - **SenseVoice** (.tar.bz2): [GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2) / [gh-proxy 미러](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2)
-- **X-ASR 480ms** (.tar.bz2): [GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2) / [gh-proxy 미러](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2)
+- **X-ASR 960ms INT8** (.tar.bz2): [GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2) / [gh-proxy 미러](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2)
 - **OPUS-MT 중→영**(`encoder_model_int8.onnx`, `decoder_model_merged_int8.onnx`, `tokenizer.json` 세 파일 필요): [HuggingFace](https://huggingface.co/Xenova/opus-mt-zh-en) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-zh-en); **영→중**: [HuggingFace](https://huggingface.co/Xenova/opus-mt-en-zh) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-en-zh)
-- **Hy-MT2-1.8B** (.gguf): [HuggingFace](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf) / [hf-mirror 미러](https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf)
+- **Hy-MT3-1.8B Q4_K_M** (.gguf): [HuggingFace](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf) / [hf-mirror 미러](https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf)
 - **Qwen2.5-3B-Instruct** (.gguf): [HuggingFace](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [hf-mirror 미러](https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [ModelScope](https://modelscope.cn/models/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/master/qwen2.5-3b-instruct-q4_k_m.gguf)
 - **Qwen3-4B-Instruct-2507** (.gguf): [HuggingFace](https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf) / [hf-mirror 미러](https://hf-mirror.com/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf)
 - **Gemma-3-4B-it** (.gguf): [HuggingFace](https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf) / [hf-mirror 미러](https://hf-mirror.com/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf)
@@ -230,7 +230,7 @@ pnpm tauri:dev
   - Windows: `powershell -File frontend/scripts/prepare-windows-sidecars.ps1`(ffmpeg.exe 자동 다운로드 및 llama-helper.exe 빌드)
   - macOS: 로컬 `ffmpeg`를 심볼릭 링크로 연결합니다. 예:
     `ln -sf "$(which ffmpeg)" frontend/src-tauri/binaries/ffmpeg-aarch64-apple-darwin`
-- **llama-helper**(로컬 LLM: Hy-MT2 번역 / 로컬 회의록, 빌드에 libclang 필요):
+- **llama-helper**(로컬 LLM: Hy-MT3 번역 / 로컬 회의록, 빌드에 libclang 필요):
 
 ```powershell
 $env:LIBCLANG_PATH = "<프로젝트 루트>\.tooling\llvm\bin"
@@ -247,7 +247,7 @@ copy target\release\llama-helper.exe frontend\src-tauri\binaries\llama-helper-x8
 | 데스크톱 프레임워크 | Tauri 2 + Next.js(정적 내보내기) + React + Tailwind CSS |
 | 시스템 계층 | Rust |
 | ASR | sherpa-onnx(SenseVoice / X-ASR, ONNX Runtime), 선택적 클라우드 ASR |
-| 기계 번역 | OPUS-MT(ONNX Runtime) / Hy-MT2(llama.cpp 사이드카), 선택적 클라우드 번역 |
+| 기계 번역 | OPUS-MT(ONNX Runtime) / Hy-MT3(llama.cpp 사이드카), 선택적 클라우드 번역 |
 | 회의 요약 | llama.cpp 사이드카(GGUF, Qwen / Gemma) + OpenAI 호환 원격 API |
 | 데이터베이스 | SQLite |
 

@@ -41,7 +41,6 @@ pub(crate) use perf_trace;
 // ── Feature flags ──────────────────────────────────────────────────────────────
 // Set to true to re-enable hidden models in UI and engine.
 pub const FEATURE_SENSEVOICE_ENABLED: bool = true;
-pub const FEATURE_XASR_960MS_ENABLED: bool = false;
 
 pub mod api;
 pub mod audio;
@@ -1333,11 +1332,6 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     let recovered =
                         audio::orphan_recovery::recover_orphan_recordings(app_for_recovery.clone()).await;
-                    if let Some(state) = app_for_recovery.try_state::<state::AppState>() {
-                        if let Err(err) = api::retention::prune_expired(state.db_manager.pool()).await {
-                            log::warn!("Could not check recording retention at startup: {err}");
-                        }
-                    }
                     if !recovered.is_empty() {
                         log::info!("孤儿录音恢复：本次启动处理 {} 条", recovered.len());
                     }

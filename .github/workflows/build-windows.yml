@@ -36,7 +36,7 @@
 #      由 src-tauri/build.rs 在 Windows 构建时自动从 target/<profile> 暂存到
 #      src-tauri/resources-dll/，再由 tauri.windows.conf.json 的 bundle.resources 打进包。
 #      下面「Verify runtime DLLs」会硬性拦住 0 字节/缺失的情况 —— 不要删。
-#   4) 先单独跑一次 `cargo build -p voxminutes` 让 build.rs 完成暂存与校验，
+#   4) 先单独跑一次 `cargo build -p abc-translate` 让 build.rs 完成暂存与校验，
 #      再 `pnpm tauri build`（第二次是增量，不会重复编译）。
 #   5) ffmpeg.exe 的下载地址可能变，失败时换 BtbN 的包。
 
@@ -278,7 +278,7 @@ jobs:
 
       - name: Build app (stages runtime DLLs via build.rs)
         id: build_app
-        run: cargo build --profile ${{ env.BUILD_PROFILE }} -p voxminutes
+        run: cargo build --profile ${{ env.BUILD_PROFILE }} -p abc-translate
 
       - name: Verify runtime DLLs
         id: verify_dlls
@@ -309,35 +309,17 @@ jobs:
         working-directory: frontend
         # 这步会顺带跑 tauri.conf.json 的 beforeBuildCommand（`pnpm build` = next build）。
         # TAURI_FLAG 在 dev 档是 --debug（产物进 target/debug/bundle）。
-        run: pnpm tauri build ${{ env.TAURI_FLAG }}
+        run: pnpm tauri build --bundles nsis ${{ env.TAURI_FLAG }}
         env:
           # 让 Tauri CLI 不要在 CI 上尝试彩色/交互输出（日志更干净）
           CI: 'true'
-          # ⚠️ 自动更新的签名密钥（2026-09-30 启用 updater 后**必须**有）：
-          # tauri.conf.json 的 bundle.createUpdaterArtifacts = true 会让 Tauri CLI
-          # 在打包后**用私钥给安装包盖章**（生成 <name>.exe.sig）。
-          # 没有这两个变量 → 构建直接失败。
-          # 私钥的离线备份见用户移动硬盘 / 桌面「VoxMinutes签名密钥备份」文件夹，
-          # 详细说明见 voxminutes/自动更新与签名密钥说明.md
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-
-      - name: Verify updater artifacts (签名产物必须存在)
+      - name: Verify NSIS installer
         shell: pwsh
         run: |
-          # ⚠️ Tauri v2 的 **NSIS** 更新产物就是安装包本身：
-          #      <name>.exe      ← 更新载荷（客户端下载并静默安装的就是它）
-          #      <name>.exe.sig  ← 与之配对的签名
-          #   并不是 .nsis.zip（那是别的 bundle 形态的命名，2026-09-30 实测确认）。
           $dir = "target/${{ env.TARGET_DIR }}/bundle/nsis"
-          $exe = Get-ChildItem $dir -Filter *.exe -ErrorAction SilentlyContinue
-          $sig = Get-ChildItem $dir -Filter *.exe.sig -ErrorAction SilentlyContinue
-          if (-not $exe) { Write-Error "❌ 没有 .exe：NSIS 打包没产出安装包"; exit 1 }
-          if (-not $sig) { Write-Error "❌ 没有 .exe.sig：签名没生效（TAURI_SIGNING_PRIVATE_KEY 配好了吗？），自动更新会失效"; exit 1 }
-          Write-Host "✅ 更新载荷: $($exe.Name)  $([math]::Round($exe.Length/1MB,1)) MB"
-          Write-Host "✅ 签名文件: $($sig.Name)  $($sig.Length) 字节"
-          Write-Host "---- 签名内容（latest.json 要用）----"
-          Get-Content $sig.FullName | Select-Object -First 1
+          if (-not (Get-ChildItem $dir -Filter *.exe -File -ErrorAction SilentlyContinue)) {
+            throw "NSIS installer was not generated."
+          }
 
       - name: Upload nsis installer
         uses: actions/upload-artifact@v4
@@ -347,10 +329,8 @@ jobs:
         with:
           name: abc-translate-windows-${{ env.BUILD_PROFILE }}
           # 仓库根是 cargo workspace，bundle 产物在 <repo>/target/<profile> 下
-          # .exe = 完整安装包，**同时就是自动更新的载荷**；.exe.sig = 配套签名
           path: |
             target/${{ env.TARGET_DIR }}/bundle/nsis/*.exe
-            target/${{ env.TARGET_DIR }}/bundle/nsis/*.exe.sig
           if-no-files-found: error
 
       # ── 固定入口：每次构建都更新同一个 Release ────────────────────────────
@@ -363,17 +343,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: VoxMinutes · Windows 最新构建（${{ env.BUILD_PROFILE }}）
-          prerelease: false
+          target_commitish: ${{ github.sha }}
+          name: ABC Translate · Windows 最新构建（${{ env.BUILD_PROFILE }}）
+          prerelease: ${{ env.BUILD_PROFILE == 'dev' }}
           # 同名资产会被替换，保证这个页面永远是最新的
           files: |
             target/${{ env.TARGET_DIR }}/bundle/nsis/*.exe
-            target/${{ env.TARGET_DIR }}/bundle/nsis/*.exe.sig
           body: |
             **这是自动发布的最新 Windows 构建**（档位：`${{ env.BUILD_PROFILE }}`），每次 CI 构建成功后覆盖更新。
 
-            - 提交：`${{ github.sha }}`
+            - 对应源码：[提交 `${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }})
             - 运行：[#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+            首次启动时，缺少本地模型会弹出下载窗口。转写使用 X-ASR 960ms INT8，翻译使用 Hy-MT3-1.8B Q4_K_M。两者合计约 1.48 GB，已有模型会自动复用。会议总结模型可按需安装。
 
             > `dev` 档是为**界面验证**准备的快速构建（约 15 分钟），程序本身比 release 慢，
             > 请勿用于正式测试。

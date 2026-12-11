@@ -10,6 +10,7 @@
 //! `import_model_file` (archive, single GGUF file, or a prepared folder).
 
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -79,19 +80,19 @@ const MODELS: &[DownloadableModel] = &[
         required_files: &["model.onnx", "tokens.txt"],
     },
     DownloadableModel {
-        id: "x-asr-480ms",
-        display_name: "X-ASR 流式模型（中英，带标点，480ms）",
-        dir_name: "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05",
+        id: crate::config::X_ASR_MODEL_ID,
+        display_name: "X-ASR 960ms INT8（中英流式，带标点）",
+        dir_name: crate::config::X_ASR_MODEL_DIR,
         sources: &[
             ModelSource::Archive {
-                url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2",
+                url: crate::config::X_ASR_ARCHIVE_URL,
             },
             ModelSource::Archive {
-                url: "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2",
+                url: crate::config::X_ASR_ARCHIVE_MIRROR_URL,
             },
         ],
-        size_bytes: 584_100_000,
-        required_files: &["encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"],
+        size_bytes: crate::config::X_ASR_ARCHIVE_BYTES,
+        required_files: crate::config::X_ASR_REQUIRED_FILES,
     },
     DownloadableModel {
         id: "opus-mt-zh-en",
@@ -145,6 +146,30 @@ const MODELS: &[DownloadableModel] = &[
     },
     // Local meeting-summary LLM (GGUF, runs via the llama helper).
     DownloadableModel {
+        id: DEFAULT_SUMMARY_MODEL_ID,
+        display_name: "Qwen2.5-1.5B-Instruct",
+        dir_name: "qwen2.5-1.5b-instruct",
+        sources: &[
+            ModelSource::Files {
+                base_url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+                resolve_path: HF_RESOLVE,
+                files: &["qwen2.5-1.5b-instruct-q4_k_m.gguf"],
+            },
+            ModelSource::Files {
+                base_url: "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+                resolve_path: HF_RESOLVE,
+                files: &["qwen2.5-1.5b-instruct-q4_k_m.gguf"],
+            },
+            ModelSource::Files {
+                base_url: "https://modelscope.cn/models/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+                resolve_path: MS_RESOLVE,
+                files: &["qwen2.5-1.5b-instruct-q4_k_m.gguf"],
+            },
+        ],
+        size_bytes: 1_117_320_736,
+        required_files: &["qwen2.5-1.5b-instruct-q4_k_m.gguf"],
+    },
+    DownloadableModel {
         id: "qwen2.5-3b-instruct-q4_k_m",
         display_name: "Qwen2.5-3B-Instruct（会议总结）",
         dir_name: "qwen2.5-3b-instruct",
@@ -197,6 +222,26 @@ const MODELS: &[DownloadableModel] = &[
         size_bytes: 2_497_280_736,
         required_files: &["Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf"],
     },
+    // Text-only GGUF for optional local meeting summaries.
+    DownloadableModel {
+        id: QWEN35_SUMMARY_MODEL_ID,
+        display_name: "Qwen3.5-4B",
+        dir_name: QWEN35_SUMMARY_MODEL_DIR,
+        sources: &[
+            ModelSource::Files {
+                base_url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+                resolve_path: "resolve/720bb031aae5488eae5d6a78768e6d826662b2ae",
+                files: &["Qwen3.5-4B-Q4_K_M.gguf"],
+            },
+            ModelSource::Files {
+                base_url: "https://hf-mirror.com/unsloth/Qwen3.5-4B-GGUF",
+                resolve_path: "resolve/720bb031aae5488eae5d6a78768e6d826662b2ae",
+                files: &["Qwen3.5-4B-Q4_K_M.gguf"],
+            },
+        ],
+        size_bytes: 2_740_937_888,
+        required_files: &["Qwen3.5-4B-Q4_K_M.gguf"],
+    },
     // Local meeting-summary LLM. Google's official gemma repos are
     // license-gated; bartowski's mirror (renamed with a `google_` prefix)
     // is ungated.
@@ -223,31 +268,37 @@ const MODELS: &[DownloadableModel] = &[
     },
     // Hy-MT3 LLM translation model (GGUF, runs via the llama helper).
     DownloadableModel {
-        id: "hy-mt3-1.8b-q4_k_m",
-        display_name: "Hy-MT3-1.8B（高质量翻译）",
-        dir_name: "hy-mt3-1.8b",
+        id: HY_MT2_MODEL_ID,
+        display_name: "Hy-MT3-1.8B Q4_K_M（腾讯官方）",
+        dir_name: crate::config::DEFAULT_TRANSLATION_MODEL,
         sources: &[
             ModelSource::Files {
                 base_url: "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF",
                 resolve_path: "resolve/0296962",
-                files: &["Hy-MT3-1.8B-Q4_K_M.gguf"],
+                files: &[crate::config::TRANSLATION_MODEL_FILENAME],
             },
             ModelSource::Files {
                 base_url: "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF",
                 resolve_path: "resolve/0296962",
-                files: &["Hy-MT3-1.8B-Q4_K_M.gguf"],
+                files: &[crate::config::TRANSLATION_MODEL_FILENAME],
             },
         ],
         size_bytes: 1_348_432_160,
-        required_files: &["Hy-MT3-1.8B-Q4_K_M.gguf"],
+        required_files: &[crate::config::TRANSLATION_MODEL_FILENAME],
     },
 ];
+
+const DEFAULT_SUMMARY_MODEL_ID: &str = "qwen2.5-1.5b-instruct-q4_k_m";
+const QWEN35_SUMMARY_MODEL_ID: &str = "qwen3.5-4b-q4_k_m";
+pub(crate) const QWEN35_SUMMARY_MODEL_DIR: &str = "qwen3.5-4b";
 
 /// Meeting-summary (local LLM) model ids in priority order. The summary
 /// module uses this list to pick the default local model (first installed).
 pub const SUMMARY_MODEL_IDS: &[&str] = &[
+    DEFAULT_SUMMARY_MODEL_ID,
     "qwen2.5-3b-instruct-q4_k_m",
     "qwen3-4b-instruct-2507-q4_k_m",
+    QWEN35_SUMMARY_MODEL_ID,
     "gemma-3-4b-it-q4_k_m",
 ];
 
@@ -270,15 +321,34 @@ pub(crate) fn summary_model_installed(model_id: &str) -> bool {
 /// Hy-MT3 LLM 翻译模型 id（MODELS 注册表中的唯一条目）。
 pub const HY_MT2_MODEL_ID: &str = "hy-mt3-1.8b-q4_k_m";
 
-/// Whether the Hy-MT3 translation model is installed.
+/// Locate the official Q4 weights. Older downloads used a lowercase "k".
+fn hy_mt3_file_in(models_dir: &Path, model: &DownloadableModel) -> Option<PathBuf> {
+    [models_dir.join(model.dir_name), models_dir.to_path_buf()]
+        .into_iter()
+        .flat_map(|dir| {
+            [
+                dir.join(crate::config::TRANSLATION_MODEL_FILENAME),
+                dir.join("Hy-MT3-1.8B-Q4_k_M.gguf"),
+            ]
+        })
+        .find(|path| valid_hy_mt3_file(path, model.size_bytes))
+}
+
+fn valid_hy_mt3_file(path: &Path, expected_size: u64) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == expected_size)
+        && check_gguf_magic(path).is_ok()
+}
+
+pub(crate) fn hy_mt3_model_path() -> Option<PathBuf> {
+    let model = find_model(HY_MT2_MODEL_ID)?;
+    hy_mt3_file_in(
+        &crate::sherpa_onnx_engine::commands::resolved_models_dir(),
+        model,
+    )
+}
+
 pub(crate) fn hy_mt2_installed() -> bool {
-    match find_model(HY_MT2_MODEL_ID) {
-        Some(m) => is_installed(
-            &crate::sherpa_onnx_engine::commands::resolved_models_dir(),
-            m,
-        ),
-        None => false,
-    }
+    hy_mt3_model_path().is_some()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -520,7 +590,13 @@ pub fn cancel_model_download(model_id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn delete_model(model_id: String) -> Result<(), String> {
     let model = find_model(&model_id).ok_or_else(|| format!("Unknown model: {}", model_id))?;
-    let dir = crate::sherpa_onnx_engine::commands::resolved_models_dir().join(model.dir_name);
+    let models_dir = crate::sherpa_onnx_engine::commands::resolved_models_dir();
+    if model.id == HY_MT2_MODEL_ID {
+        let file = hy_mt3_file_in(&models_dir, model)
+            .ok_or_else(|| format!("Model {} is not installed", model_id))?;
+        return std::fs::remove_file(file).map_err(|e| format!("Failed to delete model: {}", e));
+    }
+    let dir = models_dir.join(model.dir_name);
     if !dir.exists() {
         return Err(format!("Model {} is not installed", model_id));
     }
@@ -626,17 +702,26 @@ fn finish_task(model_id: &str) {
 }
 
 fn is_installed(models_dir: &Path, model: &DownloadableModel) -> bool {
+    if model.id == HY_MT2_MODEL_ID {
+        return hy_mt3_file_in(models_dir, model).is_some();
+    }
     let dir = models_dir.join(model.dir_name);
-    model.required_files.iter().all(|f| dir.join(f).exists())
+    if model.id == crate::config::X_ASR_MODEL_ID {
+        return crate::sherpa_onnx_engine::XAsrOnlineEngine::validate_model_dir(&dir);
+    }
+    model.required_files.iter().all(|f| dir.join(f).is_file())
 }
 
 async fn run_download<R: Runtime>(
     app: &AppHandle<R>,
-    model: &DownloadableModel,
+    model: &'static DownloadableModel,
     models_dir: &Path,
     cancel: &AtomicBool,
     source_index: Option<usize>,
 ) -> Result<(), String> {
+    if is_installed(models_dir, model) {
+        return Ok(());
+    }
     std::fs::create_dir_all(models_dir)
         .map_err(|e| format!("Failed to create models directory: {}", e))?;
 
@@ -696,13 +781,9 @@ async fn run_download<R: Runtime>(
         return Err(format!("所有下载源均失败：{}", failures.join("；")));
     }
 
-    // Verify required files
     emit_progress(app, model.id, "verifying", 0, 1, None, None);
-    for f in model.required_files {
-        let p = models_dir.join(model.dir_name).join(f);
-        if !p.exists() {
-            return Err(format!("Model file missing after download: {}", f));
-        }
+    if !is_installed(models_dir, model) {
+        return Err(format!("Model files are incomplete after download: {}", model.id));
     }
 
     log::info!(
@@ -716,7 +797,7 @@ async fn run_download<R: Runtime>(
 /// Download a single .tar.bz2 archive from `url` and extract it.
 async fn run_archive_download<R: Runtime>(
     app: &AppHandle<R>,
-    model: &DownloadableModel,
+    model: &'static DownloadableModel,
     models_dir: &Path,
     url: &str,
     cancel: &AtomicBool,
@@ -745,14 +826,14 @@ async fn run_archive_download<R: Runtime>(
         return Err("cancelled".to_string());
     }
 
-    // Extract
-    emit_progress(app, model.id, "extracting", 0, 1, None, Some(url));
+    let app_handle = app.clone();
     let models_dir_owned = models_dir.to_path_buf();
     let archive = archive_path.clone();
-    let extract_result =
-        tokio::task::spawn_blocking(move || extract_tar_bz2(&archive, &models_dir_owned))
-            .await
-            .map_err(|e| format!("Extraction task failed: {}", e))?;
+    let extract_result = tokio::task::spawn_blocking(move || {
+        import_archive(&app_handle, model, &archive, &models_dir_owned)
+    })
+    .await
+    .map_err(|e| format!("Extraction task failed: {}", e))?;
     let _ = std::fs::remove_file(&archive_path);
     extract_result.map_err(|e| format!("{}: {}", url, e))?;
     Ok(())
@@ -780,7 +861,12 @@ async fn run_files_download<R: Runtime>(
         let local_name = file.rsplit('/').next().unwrap_or(file);
         let dest = target_dir.join(local_name);
         // Skip files that already exist (resume across runs).
-        if dest.exists() {
+        let already_present = if model.id == HY_MT2_MODEL_ID {
+            valid_hy_mt3_file(&dest, total)
+        } else {
+            dest.is_file()
+        };
+        if already_present {
             completed_bytes += std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
             continue;
         }
@@ -802,6 +888,10 @@ async fn run_files_download<R: Runtime>(
         }
 
         let size = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        if model.id == HY_MT2_MODEL_ID && !valid_hy_mt3_file(&part, total) {
+            let _ = std::fs::remove_file(&part);
+            return Err("Hy-MT3 Q4_K_M 文件大小或 GGUF 格式与官方文件不符".to_string());
+        }
         std::fs::rename(&part, &dest).map_err(|e| format!("Failed to move file: {}", e))?;
         completed_bytes += size;
         emit_progress(
@@ -1062,6 +1152,11 @@ fn import_archive<R: Runtime>(
     archive: &Path,
     models_dir: &Path,
 ) -> Result<(), String> {
+    if model.id == crate::config::X_ASR_MODEL_ID {
+        emit_progress(app, model.id, "verifying", 0, 1, None, None);
+        verify_x_asr_archive(archive)?;
+    }
+
     let name = archive
         .file_name()
         .map(|n| n.to_string_lossy().to_lowercase())
@@ -1075,11 +1170,28 @@ fn import_archive<R: Runtime>(
     std::fs::create_dir_all(&temp_dir)
         .map_err(|e| format!("Failed to create temp directory: {}", e))?;
 
-    let result = import_archive_inner(app, model, archive, models_dir, &temp_dir, &name);
+    let name = name.strip_suffix(".part").unwrap_or(&name);
+    let result = import_archive_inner(app, model, archive, models_dir, &temp_dir, name);
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
     result
+}
+
+fn verify_x_asr_archive(archive: &Path) -> Result<(), String> {
+    let mut file = std::fs::File::open(archive).map_err(|e| e.to_string())?;
+    let bytes = file.metadata().map_err(|e| e.to_string())?.len();
+    let invalid = "请选择 sherpa-onnx 官方 X-ASR 960ms INT8 中英带标点压缩包，文件大小或 SHA-256 不符";
+    if bytes != crate::config::X_ASR_ARCHIVE_BYTES {
+        return Err(invalid.to_string());
+    }
+
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest).map_err(|e| e.to_string())?;
+    if format!("{:x}", digest.finalize()) != crate::config::X_ASR_ARCHIVE_SHA256 {
+        return Err(invalid.to_string());
+    }
+    Ok(())
 }
 
 fn import_archive_inner<R: Runtime>(
@@ -1103,10 +1215,15 @@ fn import_archive_inner<R: Runtime>(
 
     // Archives usually wrap everything in a single top-level directory.
     let root = descend_single_dir(temp_dir)?;
+    if model.id == crate::config::X_ASR_MODEL_ID
+        && root.file_name().and_then(|name| name.to_str()) != Some(model.dir_name)
+    {
+        return Err(format!("请选择包含 {} 目录的官方 X-ASR 压缩包", model.dir_name));
+    }
 
     emit_progress(app, model.id, "verifying", 0, 1, None, None);
     for f in model.required_files {
-        if !root.join(f).exists() {
+        if !root.join(f).is_file() {
             return Err(format!("压缩包中缺少必需文件：{}", f));
         }
     }
@@ -1142,7 +1259,20 @@ fn import_gguf<R: Runtime>(
     let target_dir = models_dir.join(model.dir_name);
     std::fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Failed to create model directory: {}", e))?;
-    let dest = target_dir.join(file_name);
+    let dest = if model.id == HY_MT2_MODEL_ID {
+        let expected = crate::config::TRANSLATION_MODEL_FILENAME;
+        if !file_name.to_string_lossy().eq_ignore_ascii_case(expected)
+            || !valid_hy_mt3_file(file, model.size_bytes)
+        {
+            return Err(format!("请选择完整的腾讯官方模型文件 {}", expected));
+        }
+        if hy_mt3_file_in(models_dir, model).is_some() {
+            return Ok(());
+        }
+        target_dir.join(expected)
+    } else {
+        target_dir.join(file_name)
+    };
     std::fs::copy(file, &dest).map_err(|e| format!("Failed to copy file: {}", e))?;
 
     // The copied file must satisfy the model's required files (i.e. the
@@ -1168,28 +1298,67 @@ fn import_folder<R: Runtime>(
     models_dir: &Path,
 ) -> Result<(), String> {
     emit_progress(app, model.id, "verifying", 0, 1, None, None);
-    for f in model.required_files {
-        if !folder.join(f).exists() {
+    verify_model_folder(folder, model.required_files)?;
+
+    emit_progress(app, model.id, "extracting", 0, 1, None, None);
+    install_model_folder(folder, models_dir, model.dir_name, model.required_files)
+}
+
+fn verify_model_folder(folder: &Path, required_files: &[&str]) -> Result<(), String> {
+    for f in required_files {
+        if !folder.join(f).is_file() {
             return Err(format!("文件夹中缺少必需文件：{}", f));
         }
     }
+    Ok(())
+}
 
-    emit_progress(app, model.id, "extracting", 0, 1, None, None);
-    let target = models_dir.join(model.dir_name);
-    if target.exists() {
-        std::fs::remove_dir_all(&target)
-            .map_err(|e| format!("Failed to remove old model directory: {}", e))?;
+fn install_model_folder(
+    folder: &Path,
+    models_dir: &Path,
+    dir_name: &str,
+    required_files: &[&str],
+) -> Result<(), String> {
+    let source = folder.canonicalize().map_err(|e| e.to_string())?;
+    let models_dir = models_dir.canonicalize().map_err(|e| e.to_string())?;
+    let target = models_dir.join(dir_name);
+    let existing = match target.canonicalize() {
+        Ok(path) => Some(path),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if existing.as_deref() == Some(source.as_path()) {
+        return Ok(());
     }
-    if let Err(e) = copy_dir_all(folder, &target) {
-        let _ = std::fs::remove_dir_all(&target);
-        return Err(e);
+    let resolved_target = existing.as_deref().unwrap_or(&target);
+    if models_dir.starts_with(&source) || source.starts_with(resolved_target) {
+        return Err("请选择模型目录之外的源文件夹，或直接选择已安装的模型文件夹".to_string());
     }
 
-    for f in model.required_files {
-        if !target.join(f).exists() {
-            let _ = std::fs::remove_dir_all(&target);
-            return Err(format!("导入后缺少必需文件：{}", f));
+    let staged = tempfile::Builder::new()
+        .prefix(".import-")
+        .tempdir_in(&models_dir)
+        .map_err(|e| format!("无法创建模型暂存目录：{}", e))?;
+    let replacement = staged.path().join("new");
+    copy_dir_all(&source, &replacement)?;
+    verify_model_folder(&replacement, required_files)?;
+
+    let backup = staged.path().join("previous");
+    if existing.is_some() {
+        std::fs::rename(&target, &backup).map_err(|e| format!("无法暂存原模型：{}", e))?;
+    }
+    if let Err(e) = std::fs::rename(&replacement, &target) {
+        if existing.is_some() {
+            if let Err(restore_error) = std::fs::rename(&backup, &target) {
+                let saved = staged.keep().join("previous");
+                return Err(format!(
+                    "无法恢复原模型：{}。原模型保存在 {}",
+                    restore_error,
+                    saved.display()
+                ));
+            }
         }
+        return Err(format!("无法安装导入的模型：{}", e));
     }
     Ok(())
 }
@@ -1244,6 +1413,40 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_import_can_reuse_its_existing_location() {
+        let models = tempfile::tempdir().unwrap();
+        let installed = models.path().join("asr");
+        std::fs::create_dir(&installed).unwrap();
+        let weights = installed.join("weights.onnx");
+        std::fs::write(&weights, b"installed").unwrap();
+
+        install_model_folder(&installed.join("."), models.path(), "asr", &["weights.onnx"])
+            .unwrap();
+
+        assert_eq!(std::fs::read(&weights).unwrap(), b"installed");
+    }
+
+    #[test]
+    fn folder_import_keeps_the_previous_model_until_a_replacement_is_valid() {
+        let models = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let installed = models.path().join("asr");
+        std::fs::create_dir(&installed).unwrap();
+        let weights = installed.join("weights.onnx");
+        std::fs::write(&weights, b"installed").unwrap();
+
+        let required_files = &["weights.onnx"];
+        let result = install_model_folder(source.path(), models.path(), "asr", required_files);
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&weights).unwrap(), b"installed");
+
+        std::fs::write(source.path().join("weights.onnx"), b"updated").unwrap();
+        install_model_folder(source.path(), models.path(), "asr", required_files).unwrap();
+
+        assert_eq!(std::fs::read(&weights).unwrap(), b"updated");
+    }
 
     #[test]
     fn gguf_magic_accepts_valid_header() {
@@ -1318,7 +1521,7 @@ mod tests {
         }
 
         // Archive models: GitHub release first, gh-proxy mirror second.
-        for id in ["sense-voice", "x-asr-480ms"] {
+        for id in ["sense-voice", crate::config::X_ASR_MODEL_ID] {
             let m = find_model(id).unwrap();
             assert_eq!(m.sources.len(), 2);
             match &m.sources[0] {
@@ -1371,7 +1574,7 @@ mod tests {
             ImportKind::Archive
         );
         assert_eq!(
-            import_kind(find_model("x-asr-480ms").unwrap()),
+            import_kind(find_model(crate::config::X_ASR_MODEL_ID).unwrap()),
             ImportKind::Archive
         );
         assert_eq!(
@@ -1382,12 +1585,7 @@ mod tests {
             import_kind(find_model("opus-mt-en-zh").unwrap()),
             ImportKind::Folder
         );
-        for id in [
-            "qwen2.5-3b-instruct-q4_k_m",
-            "qwen3-4b-instruct-2507-q4_k_m",
-            "gemma-3-4b-it-q4_k_m",
-            "hy-mt3-1.8b-q4_k_m",
-        ] {
+        for id in SUMMARY_MODEL_IDS.iter().copied().chain([HY_MT2_MODEL_ID]) {
             assert_eq!(import_kind(find_model(id).unwrap()), ImportKind::GgufFile);
         }
     }

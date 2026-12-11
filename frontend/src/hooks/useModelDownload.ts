@@ -76,7 +76,7 @@ export function useModelDownload() {
   // （如同一模型重复下载）时 toast。sourceIndex 省略时按序自动回退全部源。
   const startDownload = useCallback(
     (modelId: string, sourceIndex?: number) => {
-      downloadModel(modelId, sourceIndex)
+      return downloadModel(modelId, sourceIndex)
         .catch((e) => toast.error(String(e)))
         .finally(() => refresh())
     },

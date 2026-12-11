@@ -359,7 +359,7 @@ export interface SummaryLocalModelInfo {
 
 /** model-loading 事件 payload：模型（ASR / OPUS-MT / Hy-MT3 / 总结 GGUF）实际加载的开始/完成/失败/卸载 */
 export interface ModelLoadingEvent {
-  /** 模型标识（如 x-asr-480ms、sense-voice、opus-mt、GGUF 文件 stem） */
+  /** 模型标识（如 x-asr-960ms、sense-voice、opus-mt、GGUF 文件 stem） */
   model: string
   phase: 'start' | 'done' | 'error' | 'unloaded'
   /** phase 为 done 时的加载耗时（毫秒） */

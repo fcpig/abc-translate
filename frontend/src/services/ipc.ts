@@ -37,7 +37,6 @@ import type {
   SummaryLocalModelInfo,
   ModelLoadingEvent,
   ImportModelResult,
-  TtsSynthesisResult,
   MergedRecordingResult,
 } from '@/types'
 
@@ -544,43 +543,6 @@ export async function setRemoteModelChoice(choice: { asr?: string; asr_mode?: st
  *  切到远程时把当前真实远程模型 id 一并传给后端（2026-09-28 竞态修复：以显式指定为准）。 */
 export async function switchAsrModel(remoteAsrModel?: string | null): Promise<void> {
   return invoke('switch_asr_model', { remoteAsrModel: remoteAsrModel ?? null })
-}
-
-// ── 远程 TTS（网关 /v1/audio/speech） ──────────────────────────────────────────
-
-/** 合成一段文本为语音，返回 base64 音频 + MIME 类型。
- *  voice: 音色（可选；缺省走供应商默认音色）
- *  model: 指定远程 TTS 模型（可选；缺省用「远程服务」里选择的 TTS 模型）
- *  instructions: 自然语言指令（可选；MiMo 的风格/情感/语速，或音色设计的音色描述）
- *  language: 文本语言码（可选；**强烈建议传**）—— 网关据此路由到合适的 TTS 模型
- *            （中文→MiMo，其余 31 语种→自建 Supertonic），且 Supertonic 必须靠它才能正确发音 */
-export async function ttsSynthesize(
-  text: string,
-  voice?: string,
-  model?: string,
-  instructions?: string,
-  language?: string,
-): Promise<TtsSynthesisResult> {
-  return invoke<TtsSynthesisResult>('tts_synthesize', {
-    text,
-    voice: voice ?? null,
-    model: model ?? null,
-    instructions: instructions ?? null,
-    language: language ?? null,
-  })
-}
-
-/** 弹出保存对话框，把 TTS 音频保存到用户选择的位置。返回写入路径（取消时 null）。 */
-export async function saveTtsAudio(
-  audioBase64: string,
-  suggestedName: string,
-  mime: string,
-): Promise<string | null> {
-  return invoke<string | null>('save_tts_audio', {
-    audioBase64,
-    suggestedName,
-    mime,
-  })
 }
 
 // ── 文件导入 ──────────────────────────────────────────────────────────────────

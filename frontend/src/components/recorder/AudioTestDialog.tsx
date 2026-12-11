@@ -36,7 +36,7 @@ interface AudioTestDialogProps {
   modelName: string
   /** 展示用的模型名（本地带「（本地）」后缀 / 远程显示名） */
   modelDisplayName: string
-  /** ASR 模型选择（与上级录音设置弹窗共享同一 state，切换即时同步） */
+  /** 音频设置页保存的测试模型选择。 */
   asrValue: string
   onAsrChange: (name: string) => void
   /** 远程 ASR 子模型选择（与上级共享 useRemoteModelChoice('asr') 实例，避免选择状态分叉） */
@@ -90,7 +90,7 @@ const selectCls =
 /** 上次选择的测试语言（独立记忆，不影响每次录音的语言设置）。 */
 const LAST_TEST_LANG_KEY = 'vox.lastAudioTestLanguage'
 
-/** 音频链路自检弹窗（RecordingSetupDialog 的二级弹窗；点「完成」仅关闭本弹窗）。
+/** 音频设置页的链路自检弹窗。
  *  打开后处于待开始状态：用户选好模型/设备后点「开始测试」才启动链路；
  *  播放结束后自动停止（远程流式模型按时长计费，不能挂着空转）。
  *  弹窗内可直接切换 ASR 模型与采集设备——与上级弹窗共享 state，选择即时同步；

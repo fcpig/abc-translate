@@ -6,10 +6,25 @@
 # Usage: .\download-models.ps1 [-ModelsDir "D:\realtime_transcription\voxminutes\models"]
 
 param(
-    [string]$ModelsDir = "$PSScriptRoot\models"
+    [string]$ModelsDir
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $ModelsDir) {
+    $configured = Join-Path $env:APPDATA 'voxminutes\models_dir.json'
+    $projectModels = Join-Path $PSScriptRoot 'models'
+    if (Test-Path -LiteralPath $configured -PathType Leaf) {
+        try { $ModelsDir = Get-Content -Raw -LiteralPath $configured | ConvertFrom-Json } catch { $ModelsDir = $null }
+    }
+    if (-not $ModelsDir) {
+        $ModelsDir = if (Test-Path -LiteralPath $projectModels -PathType Container) {
+            $projectModels
+        } else {
+            Join-Path $env:APPDATA 'com.abctranslate.app\models'
+        }
+    }
+}
 
 function Write-Info { param([string]$Message) Write-Host "[INFO] $Message" -ForegroundColor Cyan }
 function Write-Ok   { param([string]$Message) Write-Host "[OK] $Message" -ForegroundColor Green }
@@ -24,9 +39,10 @@ $models = @(
         CheckFiles = @("model.onnx", "tokens.txt")
     },
     @{
-        Name = "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05"
-        Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2"
-        CheckFiles = @("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+        Name = "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05"
+        Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2"
+        CheckFiles = @("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt")
+        Sha256 = "0a92b798bd6801c333c7ce8aebf5ba769bfe7f3f3511699a67837b2288428603"
     }
 )
 
@@ -62,6 +78,9 @@ foreach ($model in $models) {
 
     if (-not (Test-Path $tmpFile)) {
         throw "Download failed: $tmpFile not found"
+    }
+    if ($model.Sha256 -and (Get-FileHash -LiteralPath $tmpFile -Algorithm SHA256).Hash -ne $model.Sha256) {
+        throw "The X-ASR 960ms INT8 archive does not match the official SHA-256."
     }
 
     Write-Info "Extracting to $ModelsDir ..."

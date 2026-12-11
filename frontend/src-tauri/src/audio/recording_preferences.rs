@@ -47,7 +47,7 @@ impl Default for RecordingPreferences {
             file_format: "mp4".to_string(),
             preferred_mic_device: None,
             preferred_system_device: None,
-            default_asr_model: Some("x-asr-480ms".to_string()),
+            default_asr_model: Some(crate::config::X_ASR_MODEL_ID.to_string()),
             #[cfg(target_os = "macos")]
             system_audio_backend: Some("coreaudio".to_string()),
         }

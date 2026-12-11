@@ -1,3 +1,4 @@
+use crate::config::{X_ASR_MODEL_DIR, X_ASR_MODEL_ID};
 use crate::sherpa_onnx_engine::{SherpaOnnxEngine, XAsrOnlineEngine};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -117,9 +118,6 @@ pub fn set_models_directory<R: Runtime>(app: &AppHandle<R>) {
         dir
     };
     std::fs::create_dir_all(&models_dir).ok();
-    // Stage to an ASCII-safe path if the resolved dir contains non-ASCII chars
-    // (sherpa-onnx cannot open non-ASCII model paths on Windows).
-    let models_dir = crate::bundle_paths::stage_models_dir_for_native(&models_dir);
     *MODELS_DIR.lock().unwrap() = Some(models_dir);
 }
 
@@ -161,8 +159,8 @@ pub fn set_models_directory_custom(dir: String) -> Result<String, String> {
     let path = PathBuf::from(&dir);
     std::fs::create_dir_all(&path).map_err(|e| format!("创建目录失败: {}", e))?;
     save_custom_models_dir(&dir)?;
-    let staged = crate::bundle_paths::stage_models_dir_for_native(&path);
-    *MODELS_DIR.lock().unwrap() = Some(staged);
+    *MODELS_DIR.lock().unwrap() = Some(path);
+    unload_all_engines();
     log::info!("自定义模型目录已更新: {}", dir);
     Ok(dir)
 }
@@ -205,33 +203,24 @@ fn find_sense_voice_dir() -> Option<PathBuf> {
     None
 }
 
-/// Find the new X-ASR model directory (sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-*).
-fn find_x_asr_model_dir() -> Option<PathBuf> {
-    let base = get_models_dir();
-    // Prefer the punct version
-    for prefix in &[
-        "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct",
-        "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en",
-    ] {
-        if let Ok(entries) = std::fs::read_dir(&base) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let name_str = name.to_string_lossy();
-                if name_str.starts_with(prefix) && entry.path().is_dir() {
-                    let dir = entry.path();
-                    if XAsrOnlineEngine::validate_model_dir(&dir) {
-                        return Some(dir);
-                    }
-                }
+/// Only native ASR needs an ASCII alias for the configured models directory.
+fn native_model_path(dir: &Path) -> PathBuf {
+    match (dir.parent(), dir.file_name()) {
+        (Some(root), Some(name)) => {
+            let staged = crate::bundle_paths::stage_models_dir_for_native(root).join(name);
+            if staged.is_dir() {
+                return staged;
             }
+            dir.to_path_buf()
         }
+        _ => dir.to_path_buf(),
     }
-    None
 }
 
-/// Validate that the new X-ASR model directory has all required files.
-fn validate_x_asr_model_dir(dir: &Path) -> bool {
-    XAsrOnlineEngine::validate_model_dir(dir)
+/// Resolve the installed X-ASR INT8 model under the configured models directory.
+fn find_x_asr_model_dir() -> Option<PathBuf> {
+    let path = get_models_dir().join(X_ASR_MODEL_DIR);
+    XAsrOnlineEngine::validate_model_dir(&path).then_some(path)
 }
 
 #[command]
@@ -326,12 +315,12 @@ pub async fn sherpa_onnx_get_models() -> Result<Vec<serde_json::Value>, String> 
         None => "Missing",
     };
     models.push(serde_json::json!({
-        "name": "x-asr-480ms",
+        "name": X_ASR_MODEL_ID,
         "status": x_asr_status,
-        "size_mb": 0,
+        "size_mb": 134,
         "languages": ["zh", "en"],
-        "architecture": "X-ASR Zipformer2 480ms",
-        "description": "X-ASR Zipformer2 流式识别，480ms chunk，低延迟（Rust 原生）",
+        "architecture": "X-ASR 960ms INT8",
+        "description": "X-ASR 960ms INT8 中英双语流式识别，带标点",
         "has_punctuation": true,
         "has_timestamps": false,
         "has_hotwords": false,
@@ -354,6 +343,8 @@ pub async fn sherpa_onnx_load_model(model_name: String) -> Result<(), String> {
 
     // X-ASR model: load via Rust-native OnlineRecognizer
     if model_name.starts_with("x-asr-") {
+        // Older saved X-ASR selections now use the 960 ms INT8 model.
+        let model_name = X_ASR_MODEL_ID.to_string();
         // Same-model short-circuit: skip the ~3s engine rebuild.
         if XASR_LOADED_MODEL.lock().unwrap().as_deref() == Some(model_name.as_str())
             && XASR_ONLINE_ENGINE.lock().unwrap().is_some()
@@ -370,6 +361,7 @@ pub async fn sherpa_onnx_load_model(model_name: String) -> Result<(), String> {
                 get_models_dir().display()
             )
         })?;
+        let dir = native_model_path(&dir);
         crate::llama_sidecar::emit_model_loading(&model_name, "start", None, None);
         let start = std::time::Instant::now();
         let eng = match XAsrOnlineEngine::create_x_asr(&dir, &model_name) {
@@ -433,7 +425,7 @@ pub async fn sherpa_onnx_load_model(model_name: String) -> Result<(), String> {
 
     crate::llama_sidecar::emit_model_loading(&model_name, "start", None, None);
     let start = std::time::Instant::now();
-    let eng = match SherpaOnnxEngine::new(&dir, &model_name) {
+    let eng = match SherpaOnnxEngine::new(&native_model_path(&dir), &model_name) {
         Ok(eng) => eng,
         Err(e) => {
             let msg = format!("Failed: {}", e);

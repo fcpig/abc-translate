@@ -6,9 +6,6 @@
 
 use crate::llama_sidecar::{self, GenerateParams};
 
-/// 模型目录（<models>/ 下），对应 model_download 注册表条目 hy-mt3-1.8b-q4_k_m。
-const MODEL_DIR: &str = "hy-mt3-1.8b";
-
 // ── 聊天模板（Hy-MT3 特殊 token）──────────────────────────────────────────────
 //
 // 注意：必须使用全角竖线 ｜ (U+FF5C) 和下划线 ▁ (U+2581)，与模型 GGUF
@@ -395,7 +392,7 @@ pub fn translate(
         return Ok(String::new());
     }
 
-    let model_path = llama_sidecar::find_gguf_model(MODEL_DIR)
+    let model_path = crate::model_download::hy_mt3_model_path()
         .ok_or_else(|| "Hy-MT3 翻译模型未安装，请先到设置页下载。".to_string())?;
     let helper_exe = llama_sidecar::resolve_helper_exe()
         .ok_or_else(|| "本地推理引擎（llama-helper）未找到，请重新安装应用".to_string())?;
@@ -436,7 +433,7 @@ pub fn translate(
 /// 阻塞调用，请放在 spawn_blocking 中。
 #[allow(dead_code)]
 pub fn warmup() -> Result<(), String> {
-    let model_path = llama_sidecar::find_gguf_model(MODEL_DIR)
+    let model_path = crate::model_download::hy_mt3_model_path()
         .ok_or_else(|| "Hy-MT3 翻译模型未安装，请先到设置页下载。".to_string())?;
     let helper_exe = llama_sidecar::resolve_helper_exe()
         .ok_or_else(|| "本地推理引擎（llama-helper）未找到，请重新安装应用".to_string())?;

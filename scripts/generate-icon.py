@@ -1,82 +1,41 @@
 #!/usr/bin/env python3
-"""Generate VoxMinutes app icons: Streamlit-red rounded square with white
-waveform bars and a "VoxM" monogram.
+"""Generate the ABC Translate purple waveform icons for desktop platforms.
 
-Outputs:
-- frontend/src-tauri/icons/*.png (all Tauri/Windows sizes)
-- frontend/src-tauri/icons/icon.ico + app_icon.ico (multi-size, BMP+PNG frames)
-- frontend/public/icons/logo.png
-
-Requires: Pillow (pip install pillow)
+Requires Pillow. Run from any working directory with python scripts/generate-icon.py.
 """
 
 import io
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).parent.parent
 TAURI_ICONS = ROOT / "frontend" / "src-tauri" / "icons"
 PUBLIC_ICONS = ROOT / "frontend" / "public" / "icons"
 
-BRAND_RED = (255, 75, 75, 255)  # #FF4B4B Streamlit red
+# The same five-bar mark is used in the floating ball and title bar.
+BRAND_PURPLE = (109, 63, 207, 255)  # #6d3fcf
 WHITE = (255, 255, 255, 255)
-
-# Waveform bar heights relative to the tallest bar (matches the header logo).
 BAR_REL = [0.57, 1.0, 0.71, 1.0, 0.64]
 
-FONT_CANDIDATES = [
-    "C:/Windows/Fonts/arialbd.ttf",
-    "C:/Windows/Fonts/segoeuib.ttf",
-    "C:/Windows/Fonts/msyhbd.ttc",
-    "C:/Windows/Fonts/arial.ttf",
-]
 
-
-def load_font(size: int) -> ImageFont.FreeTypeFont | None:
-    for path in FONT_CANDIDATES:
-        try:
-            return ImageFont.truetype(path, size)
-        except (OSError, IOError):
-            continue
-    return None
-
-
-def draw_icon(canvas_size: int, with_text: bool) -> Image.Image:
-    """Draw the icon at `canvas_size` (drawn at 4x then downscaled for AA)."""
-    S = canvas_size * 4
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+def draw_icon(canvas_size: int, with_text: bool = False) -> Image.Image:
+    """Render a legible, text-free mark at every size with supersampling."""
+    size = canvas_size * 4
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-
-    # Rounded-square background.
-    radius = int(S * 0.22)
-    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=radius, fill=BRAND_RED)
-
-    # Waveform bars.
-    bar_w = int(S * 0.086)
-    gap = int(S * 0.062)
+    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=int(size * 0.24), fill=BRAND_PURPLE)
+    bar_w = size * 0.085
+    gap = size * 0.055
     total_w = bar_w * len(BAR_REL) + gap * (len(BAR_REL) - 1)
-    x0 = (S - total_w) // 2
-    max_h = int(S * (0.42 if with_text else 0.50))
-    center_y = int(S * (0.40 if with_text else 0.50))
+    x0 = (size - total_w) / 2
     for i, rel in enumerate(BAR_REL):
-        h = max(int(max_h * rel), bar_w)  # keep bar at least a dot
+        height = size * 0.48 * rel
         x = x0 + i * (bar_w + gap)
-        y = center_y - h // 2
-        d.rounded_rectangle([x, y, x + bar_w, y + h], radius=bar_w // 2, fill=WHITE)
-
-    # "VoxM" monogram.
-    if with_text:
-        font = load_font(int(S * 0.20))
-        if font is not None:
-            text = "VoxM"
-            bbox = d.textbbox((0, 0), text, font=font)
-            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-            tx = (S - tw) // 2 - bbox[0]
-            ty = int(S * 0.78) - th // 2 - bbox[1]
-            d.text((tx, ty), text, font=font, fill=WHITE)
-
+        y = (size - height) / 2
+        d.rounded_rectangle([int(x), int(y), int(x + bar_w), int(y + height)],
+                            radius=int(bar_w / 2), fill=WHITE)
     return img.resize((canvas_size, canvas_size), Image.Resampling.LANCZOS)
 
 
@@ -157,6 +116,11 @@ def main() -> None:
     for name in ("icon.ico", "app_icon.ico"):
         (TAURI_ICONS / name).write_bytes(data)
         print(f"Wrote {name} ({len(data)} bytes)")
+
+    # macOS bundle icons, generated from the same source artwork.
+    for name in ("icon.icns", "app_icon.icns"):
+        draw_icon(1024).save(TAURI_ICONS / name, format="ICNS")
+        print(f"Wrote {name}")
 
     # Public logo (used by docs/web fallbacks).
     PUBLIC_ICONS.mkdir(parents=True, exist_ok=True)

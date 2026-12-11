@@ -9,21 +9,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useMessages } from '@/i18n/useMessages'
-import { TranslateModelPicker, type TranslateModelValue } from './TranslateModelPicker'
+import { TranslateModelPicker } from './TranslateModelPicker'
+import type { TranslationEngine } from '@/types'
 
 interface ModelPickerDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  value: TranslateModelValue
-  onChange: (next: Partial<TranslateModelValue>) => void
+  engine: TranslationEngine
+  onChange: (engine: 'opus' | 'hymt2') => void
 }
 
-/**
- * 翻译主页的模型选择弹窗：卡片式展示所有可用翻译模型（本地 / 远程 / 自定义 API）。
- * 点卡片即切换引擎并关闭弹窗（远程卡片同时记下所选模型 id）。
- * 底部「更多设置」跳转 /translate/models 子页面。
- */
-export function ModelPickerDialog({ open, onOpenChange, value, onChange }: ModelPickerDialogProps) {
+export function ModelPickerDialog({ open, onOpenChange, engine, onChange }: ModelPickerDialogProps) {
   const t = useMessages()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -33,22 +29,21 @@ export function ModelPickerDialog({ open, onOpenChange, value, onChange }: Model
         </DialogHeader>
 
         <TranslateModelPicker
-          value={value}
+          engine={engine}
           onChange={(next) => {
             onChange(next)
-            // 点卡片即切换并关闭弹窗；仅改远程模型时保持打开
-            if (next.engine) onOpenChange(false)
+            onOpenChange(false)
           }}
         />
 
         <div className="flex justify-end border-t pt-3">
           <Link
-            href="/translate/models"
+            href="/settings?tab=models#models-translate"
             onClick={() => onOpenChange(false)}
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <Settings2 className="h-3.5 w-3.5" />
-            {t.trMoreSettings}
+            {t.setGroupTranslate}
           </Link>
         </div>
       </DialogContent>

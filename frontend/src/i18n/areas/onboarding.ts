@@ -2,6 +2,12 @@ import type { Language } from '../languages'
 
 /** 首次启动引导向导读案：欢迎页、ASR/翻译/总结模型选择、完成页。 */
 export interface OnboardingMessages {
+  localSetupTitle: string
+  localSetupDescription: string
+  localSetupDownload: string
+  localSetupLater: string
+  localSetupManage: string
+  localSetupMissing: string
   onbWelcomeTitle: string
   onbWelcomeSubtitle: string
   onbWelcomePoint1: string
@@ -66,6 +72,12 @@ export interface OnboardingMessages {
 
 export const ONBOARDING_MESSAGES: Record<Language, OnboardingMessages> = {
   en: {
+    localSetupTitle: "Set up local models",
+    localSetupDescription: "Download the models for offline speech recognition and translation. Missing models total about {size}.",
+    localSetupDownload: "Download missing models",
+    localSetupLater: "Later",
+    localSetupManage: "Manage models",
+    localSetupMissing: "Missing",
     onbWelcomeTitle: "Welcome to ABC Translate",
     onbWelcomeSubtitle: "Your local meeting assistant",
     onbWelcomePoint1: "Records system audio and microphone at the same time",
@@ -117,6 +129,12 @@ export const ONBOARDING_MESSAGES: Record<Language, OnboardingMessages> = {
     welPrivacyLink: "Privacy Policy",
   },
   zh: {
+    localSetupTitle: "准备本地模型",
+    localSetupDescription: "下载后即可离线识别和翻译。缺失的模型共约 {size}。",
+    localSetupDownload: "一键下载缺失模型",
+    localSetupLater: "稍后",
+    localSetupManage: "管理模型",
+    localSetupMissing: "未安装",
     onbWelcomeTitle: "欢迎使用 ABC Translate",
     onbWelcomeSubtitle: "你的本地会议助手",
     onbWelcomePoint1: "系统声音 + 麦克风双路同时录制",
@@ -168,6 +186,12 @@ export const ONBOARDING_MESSAGES: Record<Language, OnboardingMessages> = {
     welPrivacyLink: "《隐私政策》",
   },
   'zh-Hant': {
+    localSetupTitle: "準備本機模型",
+    localSetupDescription: "下載後即可離線辨識和翻譯。缺少的模型共約 {size}。",
+    localSetupDownload: "下載缺少的模型",
+    localSetupLater: "稍後",
+    localSetupManage: "管理模型",
+    localSetupMissing: "尚未安裝",
     onbWelcomeTitle: "歡迎使用 ABC Translate",
     onbWelcomeSubtitle: "你的本地會議助手",
     onbWelcomePoint1: "系統聲音 + 麥克風雙路同時錄製",
@@ -219,6 +243,12 @@ export const ONBOARDING_MESSAGES: Record<Language, OnboardingMessages> = {
     welPrivacyLink: "《隱私政策》",
   },
   ko: {
+    localSetupTitle: "로컬 모델 준비",
+    localSetupDescription: "모델을 받으면 오프라인에서 음성 인식과 번역을 사용할 수 있습니다. 필요한 파일은 약 {size}입니다.",
+    localSetupDownload: "필요한 모델 다운로드",
+    localSetupLater: "나중에",
+    localSetupManage: "모델 관리",
+    localSetupMissing: "미설치",
     onbWelcomeTitle: "ABC Translate에 오신 것을 환영합니다",
     onbWelcomeSubtitle: "로컬 회의 어시스턴트",
     onbWelcomePoint1: "시스템 사운드와 마이크를 동시에 녹음",
@@ -270,6 +300,12 @@ export const ONBOARDING_MESSAGES: Record<Language, OnboardingMessages> = {
     welPrivacyLink: "개인정보 처리방침",
   },
   ja: {
+    localSetupTitle: "ローカルモデルを準備",
+    localSetupDescription: "ダウンロード後はオフラインで音声認識と翻訳ができます。不足しているモデルは合計約 {size} です。",
+    localSetupDownload: "不足しているモデルをダウンロード",
+    localSetupLater: "後で",
+    localSetupManage: "モデルを管理",
+    localSetupMissing: "未インストール",
     onbWelcomeTitle: "ABC Translate へようこそ",
     onbWelcomeSubtitle: "ローカルで動く会議アシスタント",
     onbWelcomePoint1: "システム音声とマイクを同時に録音",

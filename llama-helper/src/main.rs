@@ -398,25 +398,28 @@ impl ModelState {
         };
 
         let ctx = self.ctx.as_mut().expect("context ensured above");
-        if prefix_hit > 0 {
-            // Trim seq 0 KV in [prefix_hit, end); the cached prefix stays.
-            ctx.clear_kv_cache_seq(Some(0), Some(prefix_hit as u32), None)
+        let can_reuse_prefix = prefix_hit > 0
+            && ctx
+                .clear_kv_cache_seq(Some(0), Some(prefix_hit as u32), None)
                 .context("failed to trim KV cache")?;
+        let prefix_hit = if can_reuse_prefix {
             eprintln!(
                 "♻️ Prefix reuse: {}/{} tokens cached",
                 prefix_hit,
                 tokens_list.len()
             );
+            prefix_hit
         } else {
-            // Divergent prompt: start from a clean KV cache.
+            // Hybrid models may reject partial rollback. Decode from position 0
+            // with clean state when rollback fails or the prompt has no reusable prefix.
             ctx.clear_kv_cache();
             if !self.prev_prompt_tokens.is_empty() {
-                eprintln!(
-                    "♻️ Prefix reuse: 0/{} tokens cached (prefix mismatch)",
-                    tokens_list.len()
-                );
+                eprintln!("♻️ Prefix reuse: 0/{} tokens cached", tokens_list.len());
             }
-        }
+            0
+        };
+        // Only a completed decode/generation can seed the next request's cache.
+        self.prev_prompt_tokens.clear();
 
         // Use context size for batch capacity to handle long prompts
         let batch_size = self.context_size as usize;

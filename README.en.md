@@ -124,11 +124,11 @@ One app, two engines. Use local for everyday meetings, switch to cloud for accur
 
 - **Dual-channel recording** — captures system audio and your microphone at the same time and mixes them automatically. Online calls, lectures, interviews and in-person discussions — you never miss either side.
 - **Live streaming transcription** — two on-device engines, text streams out as people speak
-  - `X-ASR` (Chinese/English, true streaming, 480 ms chunks, low latency)
+  - `X-ASR` (Chinese/English, true streaming, 960 ms INT8, low latency)
   - `SenseVoice` (zh / en / ja / ko / Cantonese, VAD pseudo-streaming)
 - **Live translation** — a sentence-by-sentence pipeline with streaming output, into 13 target languages
   - `OPUS-MT`: lightweight and fast, Chinese↔English
-  - `Hy-MT2` (Tencent Hunyuan): higher quality, 13 target languages
+  - `Hy-MT3` (Tencent Hunyuan): higher quality, 13 target languages
 - **Floating desktop subtitles** — an always-on-top subtitle window you can drag, with adjustable line count and font size (and up to 50 segments of history)
 - **Read aloud (auxiliary)** — reads back **existing** transcripts and translations in **31 languages** with selectable voices (dedicated page, with preview and audio export); **not part of live transcription**
 - **AI meeting notes** — a local GGUF LLM (Qwen / Gemma) writes topics, decisions and action items offline; or point it at your own API or web AI
@@ -148,9 +148,9 @@ Every local model is **downloaded in-app or imported by you** — no models are 
 | Model | Purpose | Size | Sources |
 |------|------|------|--------|
 | SenseVoice (sherpa-onnx) | ASR: zh / en / ja / ko / yue | ~854 MB | GitHub Releases / gh-proxy |
-| X-ASR 480 ms (sherpa-onnx) | ASR: Chinese/English streaming | ~557 MB | GitHub Releases / gh-proxy |
+| X-ASR 960 ms INT8 (sherpa-onnx) | ASR: Chinese/English streaming | ~134 MB | GitHub Releases / gh-proxy |
 | OPUS-MT zh→en / en→zh | Translation (fast) | ~113 MB each | HuggingFace / hf-mirror / ModelScope |
-| Hy-MT2-1.8B (Tencent Hunyuan) | Translation (high quality, 13 target languages) | ~1.1 GB | HuggingFace / hf-mirror |
+| Hy-MT3-1.8B Q4_K_M (Tencent Hunyuan) | Translation (high quality, 13 target languages) | ~1.35 GB | HuggingFace / hf-mirror |
 | Qwen2.5-3B-Instruct | Meeting notes (smaller, faster) | ~2.1 GB | HuggingFace / hf-mirror / ModelScope |
 | Qwen3-4B-Instruct-2507 | Meeting notes (better quality) | ~2.5 GB | HuggingFace / hf-mirror |
 | Gemma-3-4B-it | Meeting notes (strong in English) | ~2.5 GB | HuggingFace / hf-mirror |
@@ -179,9 +179,9 @@ You can re-run the same meeting through a different model and compare the result
 If in-app downloads are slow, copy the links into a download manager (IDM / aria2 / Thunder), then use **Settings → Models → Import** (supports `.tar.bz2` / `.tar.gz` / `.zip` archives, `.gguf` files, and model folders with all files present):
 
 - **SenseVoice** (.tar.bz2): [GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2) / [gh-proxy mirror](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2)
-- **X-ASR 480 ms** (.tar.bz2): [GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2) / [gh-proxy mirror](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05.tar.bz2)
+- **X-ASR 960 ms INT8** (.tar.bz2): [GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2) / [gh-proxy mirror](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2)
 - **OPUS-MT zh→en** (needs `encoder_model_int8.onnx`, `decoder_model_merged_int8.onnx`, `tokenizer.json`): [HuggingFace](https://huggingface.co/Xenova/opus-mt-zh-en) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-zh-en); **en→zh**: [HuggingFace](https://huggingface.co/Xenova/opus-mt-en-zh) / [ModelScope](https://modelscope.cn/models/Xenova/opus-mt-en-zh)
-- **Hy-MT2-1.8B** (.gguf): [HuggingFace](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf) / [hf-mirror](https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf)
+- **Hy-MT3-1.8B Q4_K_M** (.gguf): [HuggingFace](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf) / [hf-mirror](https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf)
 - **Qwen2.5-3B-Instruct** (.gguf): [HuggingFace](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [hf-mirror](https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf) / [ModelScope](https://modelscope.cn/models/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/master/qwen2.5-3b-instruct-q4_k_m.gguf)
 - **Qwen3-4B-Instruct-2507** (.gguf): [HuggingFace](https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf) / [hf-mirror](https://hf-mirror.com/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf)
 - **Gemma-3-4B-it** (.gguf): [HuggingFace](https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf) / [hf-mirror](https://hf-mirror.com/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf)
@@ -229,7 +229,7 @@ pnpm tauri:dev
   - Windows: `powershell -File frontend/scripts/prepare-windows-sidecars.ps1` (downloads ffmpeg.exe and builds llama-helper.exe)
   - macOS: symlink your local ffmpeg, e.g.
     `ln -sf "$(which ffmpeg)" frontend/src-tauri/binaries/ffmpeg-aarch64-apple-darwin`
-- **llama-helper** (local LLM: Hy-MT2 translation / local meeting notes; needs libclang to build):
+- **llama-helper** (local LLM: Hy-MT3 translation / local meeting notes; needs libclang to build):
 
 ```powershell
 $env:LIBCLANG_PATH = "<repo root>\.tooling\llvm\bin"
@@ -246,7 +246,7 @@ More commands in [docs/DEV_COMMANDS.md](docs/DEV_COMMANDS.md).
 | Desktop | Tauri 2 + Next.js (static export) + React + Tailwind CSS |
 | System | Rust |
 | ASR | sherpa-onnx (SenseVoice / X-ASR, ONNX Runtime); optional cloud ASR |
-| Translation | OPUS-MT (ONNX Runtime) / Hy-MT2 (llama.cpp sidecar); optional cloud translation |
+| Translation | OPUS-MT (ONNX Runtime) / Hy-MT3 (llama.cpp sidecar); optional cloud translation |
 | Summaries | llama.cpp sidecar (GGUF, Qwen / Gemma) + any OpenAI-compatible API |
 | Storage | SQLite |
 

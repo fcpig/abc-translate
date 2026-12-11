@@ -1,38 +1,99 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { useModelDownload } from '@/hooks/useModelDownload'
+import { useMessages } from '@/i18n/useMessages'
+import { DEFAULT_LOCAL_MODELS, modelDisplayName, stageText } from '@/lib/modelDisplay'
 
-const modelIds = ['x-asr-480ms', 'hy-mt3-1.8b-q4_k_m']
+const requiredModelIds: readonly string[] = [DEFAULT_LOCAL_MODELS.asr, DEFAULT_LOCAL_MODELS.translate]
 
-export function LocalModelSetup({ showReady = false }: { showReady?: boolean }) {
+export function LocalModelSetup({ active }: { active: boolean }) {
+  const t = useMessages()
   const { models, loading, progressMap, isModelBusy, startDownload, refresh } = useModelDownload()
-  const required = models.filter((model) => modelIds.includes(model.id))
-  if (loading) return null
-  if (required.length !== modelIds.length) {
-    return showReady ? <Button onClick={refresh}>重新检查模型</Button> : null
+  const [dismissed, setDismissed] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const wasActive = useRef(active)
+
+  useEffect(() => {
+    if (active && !wasActive.current) refresh()
+    wasActive.current = active
+  }, [active, refresh])
+
+  const required = models.filter((model) => requiredModelIds.includes(model.id))
+  const missing = required.filter((model) => !model.installed)
+  if (!active || loading || required.length !== requiredModelIds.length || missing.length === 0) {
+    return null
   }
 
-  const missing = required.filter((model) => !model.installed)
-  if (missing.length === 0) return showReady ? <p>本地模型已就绪</p> : null
+  const readyToDownload = missing.filter((model) => !isModelBusy(model))
+  const bytes = missing.reduce((total, model) => total + model.size_bytes, 0)
+  const size = bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' : Math.round(bytes / 1e6) + ' MB'
 
-  const busy = required.some(isModelBusy)
-  const size = (missing.reduce((total, model) => total + model.size_bytes, 0) / 1e9).toFixed(2)
+  async function downloadMissing() {
+    setStarting(true)
+    try {
+      await Promise.all(readyToDownload.map((model) => startDownload(model.id)))
+    } finally {
+      setStarting(false)
+    }
+  }
+
   return (
-    <section className="border-b px-5 py-3" aria-label="本地模型">
-      <p className="text-sm">下载中英识别和翻译模型后即可离线使用。待下载约 {size} GB。</p>
-      <Button className="mt-2" size="sm" disabled={busy} onClick={() => {
-        for (const model of missing) startDownload(model.id)
-      }}>
-        {busy ? '正在准备模型' : '确认下载'}
-      </Button>
-      <div aria-live="polite">
-        {required.filter(isModelBusy).map((model) => (
-          <p className="mt-1 text-xs" key={model.id}>
-            {model.display_name} · {Math.round(progressMap[model.id]?.percent ?? 0)}%
-          </p>
-        ))}
-      </div>
-    </section>
+    <Dialog open={!dismissed} onOpenChange={(open) => setDismissed(!open)}>
+      {dismissed && (
+        <div className="flex shrink-0 justify-end border-t px-4 py-1.5">
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="sm">
+              {missing.some(isModelBusy) ? t.setDownloadingPending : t.localSetupTitle}
+            </Button>
+          </DialogTrigger>
+        </div>
+      )}
+      <DialogContent hideClose className="w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t.localSetupTitle}</DialogTitle>
+          <DialogDescription>{t.localSetupDescription.replace('{size}', size)}</DialogDescription>
+        </DialogHeader>
+        <ul className="divide-y rounded-md border" aria-live="polite">
+          {required.map((model) => {
+            const progress = progressMap[model.id]
+            const status = model.installed ? t.setInstalled
+              : progress ? stageText(progress, t)
+              : isModelBusy(model) ? t.setDownloadingPending : t.localSetupMissing
+
+            return (
+              <li key={model.id} className="flex items-baseline justify-between gap-3 px-3 py-2.5 text-sm">
+                <span>{modelDisplayName(model.id, t, model.display_name)}</span>
+                <span className="max-w-[45%] shrink-0 text-right text-xs text-muted-foreground">{status}</span>
+              </li>
+            )
+          })}
+        </ul>
+        <Link
+          href="/settings?tab=models"
+          className="w-fit text-sm underline underline-offset-4"
+          onClick={() => setDismissed(true)}
+        >
+          {t.localSetupManage}
+        </Link>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => setDismissed(true)}>{t.localSetupLater}</Button>
+          <Button disabled={starting || readyToDownload.length === 0} onClick={downloadMissing}>
+            {starting || readyToDownload.length === 0 ? t.setDownloadingPending : t.localSetupDownload}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

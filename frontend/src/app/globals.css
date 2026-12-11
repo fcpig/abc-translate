@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── VoxMinutes 设计令牌（shadcn 风格，Streamlit 红强调色）────────────── */
+/* ── VoxMinutes 设计令牌（shadcn 风格）────────────── */
 
 @layer base {
   :root {
@@ -12,21 +12,20 @@
     --card-foreground: 222.2 84% 4.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
-    /* Streamlit 红 #FF4B4B */
-    --primary: 0 100% 64.7%;
+    /* 明亮紫 #8B45DF */
+    --primary: 267.3 70.6% 57.3%;
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
     --muted: 210 40% 96.1%;
     --muted-foreground: 215.4 16.3% 46.9%;
-    /* 淡红 hover / 选中底色 */
-    --accent: 0 100% 97.1%;
-    --accent-foreground: 0 72.2% 50.6%;
+    --accent: 267 100% 97%;
+    --accent-foreground: 267 65% 43%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 100%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
-    --ring: 0 100% 64.7%;
+    --ring: var(--primary);
     --radius: 0.5rem;
   }
 }
@@ -41,7 +40,7 @@
   }
 }
 
-/* 录音中呼吸红点（颜色随文字色） */
+/* 录音中呼吸指示点（颜色随文字色） */
 @keyframes sh-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.55; transform: scale(0.85); }

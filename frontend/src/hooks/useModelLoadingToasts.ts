@@ -71,11 +71,13 @@ export function useModelLoadingToasts() {
 export function modelDisplayName(model: string): string {
   const key = model.toLowerCase()
   let name = model
-  if (key.startsWith('x-asr')) name = 'X-ASR'
+  if (key === 'x-asr-960ms') name = 'X-ASR 960ms INT8'
+  else if (key.startsWith('x-asr')) name = 'X-ASR'
   else if (key.startsWith('sense-voice')) name = 'SenseVoice'
   else if (key.startsWith('opus-mt')) name = 'OPUS-MT'
-  else if (key.startsWith('hy-mt2')) name = 'Hy-MT3'
+  else if (key.startsWith('hy-mt3')) name = 'Hy-MT3 Q4_K_M'
   else if (key.includes('qwen2.5-3b')) name = 'Qwen2.5-3B'
+  else if (key.includes('qwen3.5-4b')) name = 'Qwen3.5-4B'
   else if (key.includes('qwen3-4b')) name = 'Qwen3-4B-2507'
   else if (key.includes('gemma-3-4b')) name = 'Gemma-3-4B'
   return `${name}（本地）`

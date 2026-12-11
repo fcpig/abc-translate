@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { modelDisplayName } from '@/lib/modelDisplay'
+import { modelDisplayName, modelGroup } from '@/lib/modelDisplay'
 import { useMessages } from '@/i18n/useMessages'
 import { useLanguageStore } from '@/stores/languageStore'
+import { useSummaryModelStore } from '@/stores/summaryModelStore'
 import {
   composeFullPrompt,
   getBuiltinPrompts,
@@ -28,28 +29,20 @@ import {
   type SummaryPromptPreset,
 } from '@/lib/summaryPrompts'
 import { loadAiWebSites, resetAiWebSites, saveAiWebSites, type AiWebSite } from '@/lib/aiWebSites'
-import { remoteModelOptionLabel, useRemoteModelChoice } from '@/lib/remoteModelChoice'
-import { getRemoteEnabled, summaryGetConfig, summaryLocalModels } from '@/services/ipc'
+import { useModelDownload } from '@/hooks/useModelDownload'
 import type { SummaryGenerateParams } from '@/hooks/useSummaryGeneration'
-import type { SummaryApiConfig, SummaryLocalModelInfo } from '@/types'
 
-type MethodTab = 'web' | 'api' | 'local' | 'remote'
+type MethodTab = 'local' | 'web'
 
-// 方式 tab 顺序持久化 key；读取时校验恰好包含 4 个合法 id（无重复），否则回退默认
 const METHOD_ORDER_KEY = 'voxminutes-summary-method-order'
-const METHOD_TABS: readonly MethodTab[] = ['remote', 'local', 'api', 'web']
-const DEFAULT_METHOD_ORDER: MethodTab[] = ['remote', 'local', 'api', 'web']
+const DEFAULT_METHOD_ORDER: MethodTab[] = ['local', 'web']
 
 function loadMethodOrder(): MethodTab[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(METHOD_ORDER_KEY) ?? 'null')
-    if (
-      Array.isArray(parsed) &&
-      parsed.length === METHOD_TABS.length &&
-      parsed.every((m) => typeof m === 'string' && (METHOD_TABS as readonly string[]).includes(m)) &&
-      new Set(parsed).size === METHOD_TABS.length
-    ) {
-      return parsed as MethodTab[]
+    if (Array.isArray(parsed)) {
+      const order = [...new Set(parsed.filter((tab): tab is MethodTab => tab === 'local' || tab === 'web'))]
+      if (order.length === DEFAULT_METHOD_ORDER.length) return order
     }
   } catch {}
   return DEFAULT_METHOD_ORDER
@@ -71,7 +64,7 @@ interface SummaryDialogProps {
   onPromptChange?: (id: string) => void
 }
 
-/** 会议总结配置对话框：远程网关 / 本地模型 / API / AI 网站四种方式 + 模板与 prompt 编辑（生成在结果面板进行） */
+/** 会议纪要配置：本地模型、AI 网站和纪要模板。 */
 export function SummaryDialog({
   open,
   onOpenChange,
@@ -103,24 +96,9 @@ export function SummaryDialog({
   const [newSiteName, setNewSiteName] = useState('')
   const [newSiteUrl, setNewSiteUrl] = useState('')
 
-  const [apiConfig, setApiConfig] = useState<SummaryApiConfig | null>(null)
-  // 表单本体在「设置 → 自定义 LLM」；此处只保留已保存配置（生成参数 + 摘要行用）
-  const [localModels, setLocalModels] = useState<SummaryLocalModelInfo[] | null>(null)
-  const [localModelId, setLocalModelId] = useState('')
-
-  // 远程网关：总开关（false 时给引导）+ 远程 LLM 模型
-  const [remoteEnabled, setRemoteEnabled] = useState<boolean | null>(null)
-  // kind='summary'：**总结有自己的持久化字段**（后端 REMOTE_SUMMARY_MODEL），不再借用
-  // 'translate'。为什么必须分开（2026-09-23）：网关后台给 LLM 标了用途，而总结与翻译的
-  // 合法模型集**不相交** —— 豆包机器翻译只翻译、deepseek-flash 只总结。共用字段时，
-  // 在总结里选模型会把用户在翻译页的选择改掉（两侧的「失配自动纠正」还会互相打架）。
-  //
-  // usage:'summary' 过滤掉「只翻译」的模型。另外**保留一条 protocol 判断**：
-  // 旧版网关不下发 usage（一律按 both），只靠 usage 会让豆包翻译重新出现在总结下拉里，
-  // 点下去就被网关 400（这是 2026-09-20 加这条硬编码的原因）。两重过滤成本为零。
-  const remoteChoice = useRemoteModelChoice('summary', { usage: 'summary' })
-  const summaryModels = remoteChoice.models.filter((m) => m.protocol !== 'doubao-mt')
-
+  const { models, loading, isModelBusy, progressMap, refresh } = useModelDownload()
+  const summaryModelId = useSummaryModelStore((s) => s.modelId)
+  const setSummaryModelId = useSummaryModelStore((s) => s.setModelId)
   const promptId = controlledPromptId ?? innerPromptId
 
   // 挂载后读取持久化的 tab 顺序（localStorage 仅客户端可用）
@@ -139,7 +117,7 @@ export function SummaryDialog({
     }
   }, [transcript])
 
-  // 打开时加载：模板列表 / 网站列表 / API 配置 / 本地模型状态 / 远程总开关 / 输出语言与附加要求
+  // 打开时加载：模板列表 / 网站列表 / 输出语言与附加要求
   useEffect(() => {
     if (!open) return
     setPrompts(loadPrompts(language))
@@ -148,23 +126,6 @@ export function SummaryDialog({
     setOutputLang(prefs.lang)
     setOutputExtra(prefs.extra)
     setEditorOpen(true)
-    summaryGetConfig()
-      .then((config) => setApiConfig(config))
-      .catch(() => setApiConfig(null))
-    getRemoteEnabled()
-      .then((enabled) => setRemoteEnabled(enabled))
-      .catch(() => setRemoteEnabled(false))
-    summaryLocalModels()
-      .then((models) => {
-        setLocalModels(models)
-        // 默认选第一个已安装模型；之前选的若仍已安装则保留
-        setLocalModelId((prev) =>
-          prev && models.some((m) => m.id === prev && m.installed)
-            ? prev
-            : (models.find((m) => m.installed)?.id ?? '')
-        )
-      })
-      .catch(() => setLocalModels([]))
   }, [open, language])
 
   // 模板切换时把该模板内容放进编辑器（用户后续编辑只留在组件 state）
@@ -271,28 +232,19 @@ export function SummaryDialog({
     }
   }
 
-  const installedLocalModels = useMemo(() => (localModels ?? []).filter((m) => m.installed), [localModels])
-
-  const canGenerate =
-    !!clip.text.trim() &&
-    (method === 'api'
-      ? !!apiConfig
-      : method === 'local'
-        ? installedLocalModels.length > 0
-        : method === 'remote'
-          ? remoteEnabled === true && !!remoteChoice.value
-          : false)
+  const summaryModels = models.filter((model) => modelGroup(model.id) === 'summary')
+  const installedModels = summaryModels.filter((model) => model.installed)
+  const installedModel = installedModels.find((model) => model.id === summaryModelId) ?? installedModels[0]
+  const downloadingModel = summaryModels.find(isModelBusy)
+  const progress = downloadingModel && progressMap[downloadingModel.id]
+  const canGenerate = method === 'local' && !!clip.text.trim() && !!installedModel
 
   // 生成：交给父组件打开结果面板，自己关闭
   const handleGenerate = () => {
-    if (!canGenerate || method === 'web') return
+    if (!canGenerate) return
     onGenerate({
-      method,
       prompt: composeFullPrompt(promptContent, clip.text, { lang: outputLang, extra: outputExtra }),
-      apiConfig,
-      localModelId: localModelId || undefined,
-      // 豆包翻译不参与总结：选中时回退默认模型（网关侧也会拒绝）
-      remoteModelId: method === 'remote' && remoteChoice.value !== 'doubao-mt' ? remoteChoice.value : undefined,
+      localModelId: installedModel.id,
     })
     onOpenChange(false)
   }
@@ -312,9 +264,7 @@ export function SummaryDialog({
 
   const tabLabels: Record<MethodTab, string> = {
     web: t.sumTabWeb,
-    api: t.sumTabApi,
     local: t.sumTabLocal,
-    remote: t.sumTabRemote,
   }
 
   return (
@@ -348,75 +298,53 @@ export function SummaryDialog({
           ))}
         </div>
 
-        {/* 模型选择区：从滚动区提到 tabs 正下方。
-            用户 2026-09-30 反馈：原来它埋在「模板选择 + 输出偏好」之后，
-            弹窗一打开根本看不到，必须先往下滚。现在固定在顶部，切 tab 即换模型行。 */}
-        <div className="shrink-0 rounded-md border border-border/60 bg-muted/20 px-3 py-2">
-          {method === 'local' &&
-            (localModels === null ? (
+        {method === 'local' && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/20 px-3 py-2">
+            {loading ? (
               <p className="text-xs text-muted-foreground">{t.comLoading}</p>
-            ) : installedLocalModels.length === 0 ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-4 py-3">
-                <span className="text-sm">{t.sumLocalNotInstalled}</span>
-                <Button variant="outline" size="sm" className="shrink-0" asChild>
-                  <Link href="/settings">{t.sumDownloadInSettings}</Link>
-                </Button>
-              </div>
-            ) : installedLocalModels.length === 1 ? (
-              <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground truncate">
-                {t.sumLocalModel}
-                {` · ${modelDisplayName(installedLocalModels[0].id, t, installedLocalModels[0].displayName)}`}
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <span className="shrink-0 text-xs text-muted-foreground">{t.sumLocalModel}</span>
-                <Select value={localModelId} onValueChange={setLocalModelId}>
-                  <SelectTrigger className="h-8 flex-1 text-xs">
+            ) : installedModel ? (
+              installedModels.length > 1 ? (
+                <Select value={installedModel.id} onValueChange={setSummaryModelId}>
+                  <SelectTrigger aria-label={t.sumLocalModel} className="w-full max-w-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {installedLocalModels.map((m) => (
-                      <SelectItem key={m.id} value={m.id} className="text-xs">
-                        {modelDisplayName(m.id, t, m.displayName)}
+                    {installedModels.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>
+                        {modelDisplayName(model.id, t, model.display_name)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            ))}
-
-          {method === 'remote' && (
-            <div className="flex flex-col gap-2">
-              <p className="text-xs text-muted-foreground">{t.sumRemoteHint}</p>
-              {remoteEnabled === null || (remoteEnabled && remoteChoice.loading) ? (
-                <p className="text-xs text-muted-foreground">{t.comLoading}</p>
-              ) : remoteEnabled && remoteChoice.value ? (
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-xs text-muted-foreground">{t.sumApiModel}</span>
-                  <Select value={remoteChoice.value !== 'doubao-mt' ? remoteChoice.value : ''} onValueChange={remoteChoice.set}>
-                    <SelectTrigger className="h-8 flex-1 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {summaryModels.map((m) => (
-                        <SelectItem key={m.id} value={m.id} className="text-xs">
-                          {remoteModelOptionLabel(m, t)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
               ) : (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-4 py-3">
-                  <span className="text-sm">{t.sumRemoteNeedConfig}</span>
-                  <Button variant="outline" size="sm" className="shrink-0" asChild>
-                    <Link href="/account">{t.navAccount}</Link>
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                <p className="text-xs text-muted-foreground">
+                  {t.sumLocalModel} · {modelDisplayName(installedModel.id, t, installedModel.display_name)}
+                </p>
+              )
+            ) : (
+              <>
+                <p className="text-sm">
+                  {downloadingModel
+                    ? `${modelDisplayName(downloadingModel.id, t, downloadingModel.display_name)} · ${t.setDownloading}`
+                    : t.sumLocalNotInstalled}
+                </p>
+                {summaryModels.length === 0 && (
+                  <Button variant="outline" size="sm" onClick={refresh}>{t.comRetry}</Button>
+                )}
+                {progress && (
+                  <progress aria-label={t.setDownloading} className="order-last h-1.5 w-full accent-primary" max={100} value={progress.percent} />
+                )}
+              </>
+            )}
+            {!loading && (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/settings?tab=models#models-summary" onClick={() => onOpenChange(false)}>
+                  {t.sumGoSettings}
+                </Link>
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* 中间内容区（模板 + prompt 编辑器 + 输出设置 + 各方式内容）：超出时滚动，底部按钮固定 */}
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col gap-3 pr-1">
@@ -626,27 +554,6 @@ export function SummaryDialog({
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {method === 'api' && (
-            <div className="flex flex-col gap-2">
-              {/* 当前已保存配置摘要（打开弹窗时已加载） */}
-              {apiConfig && (
-                <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground truncate">
-                  {apiConfig.endpoint} · {apiConfig.model}
-                </div>
-              )}
-
-              {/* 配置入口已统一到「设置 → 自定义 LLM」，此处只保留摘要 + 跳转引导 */}
-              <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-4 py-3">
-                <span className="text-sm">{t.sumApiConfigGuide}</span>
-                <Button variant="outline" size="sm" className="shrink-0" asChild>
-                  <Link href="/settings?tab=customApi" onClick={() => onOpenChange(false)}>
-                    {t.sumGoSettings}
-                  </Link>
-                </Button>
-              </div>
             </div>
           )}
 

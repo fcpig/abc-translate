@@ -56,6 +56,7 @@ function WindowControls() {
   const t = useMessages()
 
   useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return
     appWindow().isMaximized().then(setMaximized).catch(() => {})
     const unlisten = appWindow().onResized(() => {
       appWindow().isMaximized().then(setMaximized).catch(() => {})
@@ -201,7 +202,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div data-tauri-drag-region className="flex items-center gap-4 min-w-0">
           {/* Logo */}
           <div data-tauri-drag-region className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-6 h-6 rounded-full bg-[#6d3fcf] flex items-center justify-center shrink-0 overflow-hidden">
               <svg width="13" height="10" viewBox="0 0 20 14" fill="none">
                 <rect x="0" y="6" width="3" height="8" rx="1" fill="white" />
                 <rect x="4.25" y="0" width="3" height="14" rx="1" fill="white" />
@@ -250,8 +251,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main className="flex-1 overflow-hidden relative">{children}</main>
 
-      {/* 欢迎弹窗：欢迎词 + 公告 + 远程/本地模型设置（每次启动弹出，可勾选不再打开） */}
-      <LocalModelSetup />
+      <LocalModelSetup active={pathname !== '/' && pathname !== '/settings'} />
 
       {/* 底部栏：左侧技巧/推送轮播；右侧录音中指示（点击回实时转录页）+ 版本号 */}
       <footer className="shrink-0 h-8 flex items-center justify-between gap-3 border-t border-border/60 bg-card/50 backdrop-blur-sm select-none px-4 min-w-0">
@@ -264,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className={
                 showStopped
                   ? 'flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium text-amber-700 transition-colors hover:bg-muted dark:text-amber-400'
-                  : 'flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium text-red-600 transition-colors hover:bg-muted dark:text-red-400'
+                  : 'flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium text-primary transition-colors hover:bg-muted'
               }
               title={showPaused ? t.recPaused : showStopped ? stoppedTitle : t.recBackToLive}
             >
@@ -272,7 +272,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 // 识别已停止：不再脉冲（脉冲=还在识别），改成静态三角，颜色转琥珀
                 <AlertTriangle className="h-3 w-3" />
               ) : (
-                <span className={showPaused ? 'h-1.5 w-1.5 rounded-full bg-amber-500' : 'h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse'} />
+                <span className={showPaused ? 'h-1.5 w-1.5 rounded-full bg-amber-500' : 'h-1.5 w-1.5 rounded-full bg-primary animate-pulse'} />
               )}
               <span className="tabular-nums">{formatDuration(recordingDuration)}</span>
               <span>{showPaused ? t.recPaused : showStopped ? stoppedText : t.recLiveTranscribing}</span>

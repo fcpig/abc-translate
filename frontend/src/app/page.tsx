@@ -3,21 +3,27 @@
 import { RecorderControls, RecorderInfo } from '@/components/recorder/RecorderPanel'
 import { TranscriptPanel } from '@/components/recorder/TranscriptPanel'
 import { FloatingBallToggle } from '@/components/FloatingBallToggle'
+import { useAppStore } from '@/state'
+import { cn } from '@/lib/utils'
 
 export default function HomePage() {
+  const isRecording = useAppStore((s) => s.isRecording)
+
   return (
-    <div className="grid grid-cols-[auto_1fr] h-full bg-background">
-      {/* 左栏：录音控制 */}
-      <div className="px-5 pt-8 pb-2 overflow-y-auto custom-scrollbar">
+    <div className={cn('relative grid h-full bg-background', isRecording
+      ? 'grid-cols-[auto_minmax(0,1fr)]'
+      : 'grid-rows-[auto_minmax(0,1fr)]')}>
+      <div className={cn('px-5 pb-2', isRecording
+        ? 'overflow-y-auto pt-8 custom-scrollbar'
+        : 'pt-16')}>
         <RecorderControls />
       </div>
 
-      {/* 右栏：信息行（含悬浮球开关）+ 转录文本 */}
-      <div className="flex flex-col min-h-0 pr-5 pb-5">
-        <div className="shrink-0 pt-8 pb-3 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <RecorderInfo />
-          </div>
+      <div className={cn('flex min-h-0 flex-col pr-5 pb-5', !isRecording && 'pl-5')}>
+        <div className={cn('flex items-start gap-3', isRecording
+          ? 'shrink-0 justify-between pt-8 pb-3'
+          : 'absolute right-5 top-5')}>
+          {isRecording && <div className="min-w-0 flex-1"><RecorderInfo /></div>}
           <FloatingBallToggle />
         </div>
         <TranscriptPanel />

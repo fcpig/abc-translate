@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { LocalModelSetup } from '@/components/onboarding/LocalModelSetup'
+import { ModelDownloadCard } from '@/components/settings/ModelDownloadCard'
 import { AudioSection } from '@/components/settings/AudioSection'
 import { ExportSection } from '@/components/settings/ExportSection'
 import { AboutSection } from '@/components/settings/AboutSection'
@@ -19,7 +19,6 @@ function SettingsPageInner() {
   const searchParams = useSearchParams()
   const [tab, setTab] = useState<SettingsTab>('models')
 
-  // 支持 URL query 定位 tab（如 /settings?tab=customApi，供 SummaryDialog / 翻译页等处跳转）
   useEffect(() => {
     const q = searchParams.get('tab')
     if (q && (TAB_KEYS as readonly string[]).includes(q)) setTab(q as SettingsTab)
@@ -33,14 +32,13 @@ function SettingsPageInner() {
 
   return (
     <div className="h-full flex flex-col gap-3 p-5 overflow-hidden">
-      {/* 页头：标题 + 欢迎弹窗入口 + 界面语言（右上同一行） */}
+      {/* 页头：标题 + 界面语言（右上同一行） */}
       <header className="shrink-0 flex items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">{t.navSettings}</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">{t.setPageSubtitle}</p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          {/* 欢迎弹窗：「以后不再打开」勾选框 + 再次打开 */}
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">{t.languageLabel}</span>
             <LanguageSwitcher />
@@ -69,7 +67,7 @@ function SettingsPageInner() {
       {/* 内容区（可滚动，铺满可用宽度） */}
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <div className="flex flex-col gap-6 pt-4 pb-6">
-          {tab === 'models' && <LocalModelSetup showReady />}
+          {tab === 'models' && <ModelDownloadCard />}
           {tab === 'audio' && (
             <>
               <AudioSection />

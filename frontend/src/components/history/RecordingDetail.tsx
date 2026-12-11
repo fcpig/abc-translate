@@ -186,7 +186,8 @@ export function RecordingDetail({
     'deepgram-nova-3': 'Deepgram-ASR',
     'gpt-4o-mini-transcribe': 'GPT-4o mini Transcribe',
     'sense-voice': `SenseVoice${t.mdLocalSuffix}`,
-    'x-asr-480ms': `X-ASR${t.mdLocalSuffix}`,
+    'x-asr-480ms': `X-ASR 480ms${t.mdLocalSuffix}`,
+    'x-asr-960ms': `X-ASR 960ms INT8${t.mdLocalSuffix}`,
   }
   const retranscribedModelLabel = retranscribedModel
     ? (OFFLINE_MODEL_LABELS[retranscribedModel] ?? retranscribedModel)

@@ -125,7 +125,7 @@ impl Drop for AudioTestSession {
 
 /// Start an audio-test session.
 ///
-/// * `model_name` — ASR model to exercise (e.g. "x-asr-480ms", "sense-voice",
+/// * `model_name` — ASR model to exercise (e.g. "x-asr-960ms", "sense-voice",
 ///   "qwen3-asr-remote-streaming").
 /// * `mic_device_name` / `system_device_name` — 可选的设备名（测试弹窗里用户显式
 ///   选择的采集设备）；均为 None 时沿用系统默认（macOS 智能选择）。

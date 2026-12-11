@@ -1,13 +1,17 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { getDefaultAudioDevices, openSystemSoundSettings, getFlowPauseSecs, setFlowPauseSecs } from '@/services/ipc'
-import type { DefaultDevicesInfo } from '@/types'
+import { getDefaultAudioDevices, openSystemSoundSettings, getFlowPauseSecs, setFlowPauseSecs, listAudioDevices, sherpaOnnxGetModels } from '@/services/ipc'
+import type { AudioDevice, DefaultDevicesInfo } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingsSection } from './SettingsSection'
 import { useMessages } from '@/i18n/useMessages'
+import { useAppStore } from '@/state'
+import { useAsrModelOptions } from '@/components/models/AsrModelPicker'
+import { AudioTestDialog } from '@/components/recorder/AudioTestDialog'
+import { REMOTE_ASR_PLACEHOLDER } from '@/hooks/useRecorder'
 
 const FLOW_PAUSE_OPTIONS = [5, 10, 20]
 
@@ -16,6 +20,21 @@ export function AudioSection() {
   const t = useMessages()
   const [devices, setDevices] = useState<DefaultDevicesInfo>({ microphone: null, speaker: null })
   const [flowPauseSecs, setFlowPauseSecsState] = useState<number | null>(null)
+  const [testOpen, setTestOpen] = useState(false)
+  const [testDevices, setTestDevices] = useState<AudioDevice[]>([])
+  const [testModel, setTestModel] = useState('')
+  const [testMic, setTestMic] = useState('')
+  const [testSpeaker, setTestSpeaker] = useState('')
+  const { defaultChoice, isValid, label, remoteAsr } = useAsrModelOptions('realtime')
+  const activeTestModel = isValid(testModel) ? testModel : defaultChoice()
+  const isRecording = useAppStore((s) => s.isRecording)
+  const isProcessing = useAppStore((s) => s.isProcessing)
+
+  const openAudioTest = () => {
+    sherpaOnnxGetModels().then(useAppStore.getState().setModels).catch(() => {})
+    listAudioDevices().then(setTestDevices).catch(() => setTestDevices([]))
+    setTestOpen(true)
+  }
 
   useEffect(() => {
     getDefaultAudioDevices()
@@ -48,14 +67,32 @@ export function AudioSection() {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button onClick={() => openSystemSoundSettings().catch(() => {})}>
           {t.setOpenSoundSettings}
         </Button>
         <span className="text-xs text-muted-foreground">
           {t.setDeviceHint}
         </span>
+        <Button variant="outline" onClick={openAudioTest} disabled={isRecording || isProcessing}>
+          {t.recAudioSelfTest}
+        </Button>
       </div>
+      <AudioTestDialog
+        open={testOpen}
+        onOpenChange={setTestOpen}
+        modelName={activeTestModel === 'remote' ? REMOTE_ASR_PLACEHOLDER : activeTestModel}
+        modelDisplayName={label(activeTestModel)}
+        asrValue={activeTestModel}
+        onAsrChange={setTestModel}
+        remoteAsrValue={remoteAsr.value}
+        onRemoteAsrChange={remoteAsr.set}
+        devices={testDevices}
+        micDevice={testMic}
+        systemDevice={testSpeaker}
+        onMicDeviceChange={setTestMic}
+        onSystemDeviceChange={setTestSpeaker}
+      />
 
       {/* 流式分段停顿（仅流式 ASR 引擎生效） */}
       <div className="mt-4 flex items-center gap-3">

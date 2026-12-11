@@ -115,34 +115,6 @@ static STAGED_MODELS_DIR: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::
 #[cfg(target_os = "windows")]
 const ASR_MODEL_SUBDIRS: &[&str] = &["sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"];
 
-/// X-ASR model directory prefix — used to locate the actual directory name
-/// which includes a date suffix (e.g. sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05).
-#[cfg(target_os = "windows")]
-const XASR_MODEL_DIR_PREFIX: &str =
-    "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct";
-
-/// Find the X-ASR model directory in the given base path by matching the prefix.
-#[cfg(target_os = "windows")]
-fn find_xasr_dir_in(base: &Path) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(base).ok()?;
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if name_str.starts_with(XASR_MODEL_DIR_PREFIX) {
-            let dir = entry.path();
-            if dir.is_dir()
-                && dir.join("encoder.onnx").exists()
-                && dir.join("decoder.onnx").exists()
-                && dir.join("joiner.onnx").exists()
-                && dir.join("tokens.txt").exists()
-            {
-                return Some(dir);
-            }
-        }
-    }
-    None
-}
-
 /// The ASCII-safe models directory selected for native engines (set by
 /// `stage_models_dir_for_native`). Used to pass VOXMINUTES_MODELS_DIR to the backend.
 #[cfg(target_os = "windows")]
@@ -189,111 +161,26 @@ fn compute_path_hash(path: &Path) -> String {
 }
 
 #[cfg(target_os = "windows")]
-fn staged_has_models(staged: &Path) -> bool {
-    ASR_MODEL_SUBDIRS.iter().any(|d| staged.join(d).exists()) || find_xasr_dir_in(staged).is_some()
-}
-
-#[cfg(target_os = "windows")]
-fn is_reparse_point(path: &Path) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    std::fs::symlink_metadata(path)
-        .map(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
-        .unwrap_or(false)
-}
-
-/// Remove a staging entry without following junctions/symlinks and deleting
-/// their targets. Broken junctions are removed as entries.
-#[cfg(target_os = "windows")]
-fn remove_staging_safely(path: &Path) -> std::io::Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        if is_reparse_point(path) {
-            return std::fs::remove_dir(path);
-        }
+fn is_model_junction(staged: &Path, original: &Path) -> bool {
+    match (std::fs::canonicalize(staged), std::fs::canonicalize(original)) {
+        (Ok(target), Ok(original)) => target == original,
+        _ => false,
     }
-    std::fs::remove_dir_all(path)
-}
-
-/// Check whether an existing staging entry can be reused for `original`.
-/// - Junctions/symlinks are reused only when they point at `original`.
-/// - Directory copies are reused if they contain the required model files.
-#[cfg(target_os = "windows")]
-fn is_valid_staging(staged: &Path, original: &Path) -> bool {
-    if !staged.exists() {
-        return false;
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        if is_reparse_point(staged) {
-            let Ok(staged_target) = std::fs::canonicalize(staged) else {
-                return false;
-            };
-            let Ok(original_canon) = std::fs::canonicalize(original) else {
-                return false;
-            };
-            return strip_verbatim(&staged_target) == strip_verbatim(&original_canon);
-        }
-    }
-
-    staged_has_models(staged)
 }
 
 /// Try to create or reuse a staging directory at `staged` pointing to `original`.
 /// Returns `Some(staged)` on success, `None` if the location cannot be used.
 #[cfg(target_os = "windows")]
 fn try_stage_at(staged: &Path, original: &Path) -> Option<PathBuf> {
-    if is_valid_staging(staged, original) {
-        log::info!("Reusing existing ASCII model staging: {}", staged.display());
+    if is_model_junction(staged, original) {
         return Some(staged.to_path_buf());
     }
-
-    if staged.exists() {
-        if let Err(e) = remove_staging_safely(staged) {
-            log::warn!(
-                "Failed to remove existing staging at {}: {}. Trying another location.",
-                staged.display(),
-                e
-            );
-            return None;
-        }
+    // Preserve older staging directories, which may contain user downloads.
+    if std::fs::symlink_metadata(staged).is_ok() {
+        return None;
     }
-
-    if let Some(parent) = staged.parent() {
-        if let Err(e) = std::fs::create_dir_all(parent) {
-            log::warn!(
-                "Failed to create staging parent {}: {}",
-                parent.display(),
-                e
-            );
-            return None;
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        if try_make_junction(staged, original) {
-            log::info!(
-                "Staged models via junction: {} -> {}",
-                staged.display(),
-                original.display()
-            );
-            return Some(staged.to_path_buf());
-        }
-        log::warn!("Junction creation failed at {}", staged.display());
-    }
-
-    match copy_asr_models(original, staged) {
-        Ok(()) => {
-            log::info!("Staged models via copy: {}", staged.display());
-            Some(staged.to_path_buf())
-        }
-        Err(e) => {
-            log::warn!("Copy staging failed at {}: {}", staged.display(), e);
-            None
-        }
-    }
+    std::fs::create_dir_all(staged.parent()?).ok()?;
+    try_make_junction(staged, original).then(|| staged.to_path_buf())
 }
 
 /// Resolve a models directory to an ASCII-safe path for native sherpa-onnx.
@@ -327,7 +214,7 @@ pub fn stage_models_dir_for_native(original: &Path) -> PathBuf {
 
         // If we already have a valid ASCII staging for this exact original, reuse it.
         if let Some(existing) = staged_models_dir() {
-            if path_is_ascii(&existing) && is_valid_staging(&existing, &original) {
+            if path_is_ascii(&existing) && is_model_junction(&existing, &original) {
                 return existing;
             }
         }
@@ -352,9 +239,13 @@ pub fn stage_models_dir_for_native(original: &Path) -> PathBuf {
             return staged;
         }
 
-        log::error!(
-            "Failed to stage models to ASCII dir. Falling back to original path (ASR/TTS may not work under a non-ASCII path)."
-        );
+        // Use a path-specific copy when a junction is unavailable. Refresh it
+        // so newly downloaded models are visible without restarting the app.
+        let copy = fallback.with_extension("copy");
+        if copy_asr_models(&original, &copy).is_ok() {
+            return copy;
+        }
+        log::error!("Failed to stage ASR models to an ASCII directory.");
         set_staged_models_dir(&original);
         original
     }
@@ -370,22 +261,21 @@ fn try_make_junction(link: &Path, target: &Path) -> bool {
         .arg(target)
         .creation_flags(CREATE_NO_WINDOW)
         .status();
-    matches!(status, Ok(s) if s.success()) && staged_has_models(link)
+    matches!(status, Ok(s) if s.success())
 }
 
 #[cfg(target_os = "windows")]
 fn copy_asr_models(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
-    for sub in ASR_MODEL_SUBDIRS {
+    for sub in ASR_MODEL_SUBDIRS
+        .iter()
+        .copied()
+        .chain([crate::config::X_ASR_MODEL_DIR])
+    {
         let from = src.join(sub);
         if from.exists() {
             copy_dir_recursive(&from, &dst.join(sub))?;
         }
-    }
-    // Copy X-ASR model directory by prefix match
-    if let Some(xasr_dir) = find_xasr_dir_in(src) {
-        let dir_name = xasr_dir.file_name().unwrap();
-        copy_dir_recursive(&xasr_dir, &dst.join(dir_name))?;
     }
     Ok(())
 }

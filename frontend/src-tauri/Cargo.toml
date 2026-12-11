@@ -107,6 +107,7 @@ rayon = "1.10"
 rubato = "0.15.0"
 ringbuf = "0.4.8"
 tempfile = "3.3.0"
+sha2 = "0.10"
 
 # In-app model download: .tar.bz2 extraction + download progress
 tar = "0.4"

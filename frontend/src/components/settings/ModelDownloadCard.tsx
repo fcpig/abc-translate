@@ -13,15 +13,19 @@ import type { DownloadableModelInfo } from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingsSection } from './SettingsSection'
 import { useMessages } from '@/i18n/useMessages'
-import { modelDisplayName, formatSize, stageText, modelGroup, modelDesc, type ModelGroup } from '@/lib/modelDisplay'
+import { DEFAULT_LOCAL_MODELS, modelDisplayName, formatSize, stageText, modelGroup, modelDesc } from '@/lib/modelDisplay'
 import { useModelDownload } from '@/hooks/useModelDownload'
 import { SourceLinksPanel } from '@/components/models/SourceLinks'
+import { useSummaryModelStore } from '@/stores/summaryModelStore'
 
 /** 设置页 Section 1：ASR 模型目录展示 + 模型下载 / 导入 / 取消 / 删除管理 */
 export function ModelDownloadCard() {
   const t = useMessages()
+  const summaryModelId = useSummaryModelStore((s) => s.modelId)
+  const setSummaryModelId = useSummaryModelStore((s) => s.setModelId)
   const [modelsDir, setModelsDir] = useState('')
   // 每个模型行的"链接"面板展开状态（下载源直链，可复制到外部下载器）
   const [linksOpen, setLinksOpen] = useState<Record<string, boolean>>({})
@@ -42,6 +46,13 @@ export function ModelDownloadCard() {
       .then(setModelsDir)
       .catch(() => {})
   }, [])
+
+  const hasModelGroups = models.length > 0
+  useEffect(() => {
+    if (loading || !hasModelGroups) return
+    const id = window.location.hash.slice(1)
+    if (id.startsWith('models-')) document.getElementById(id)?.scrollIntoView()
+  }, [loading, hasModelGroups])
 
   const handleDelete = async (m: DownloadableModelInfo) => {
     if (!window.confirm(t.setDeleteConfirm.replace('{name}', modelDisplayName(m.id, t, m.display_name)))) return
@@ -80,15 +91,32 @@ export function ModelDownloadCard() {
   }
 
   // 单个模型行（含一句话描述与下载进度条）
-  const renderModel = (m: DownloadableModelInfo) => {
+  const renderModel = (m: DownloadableModelInfo, choices?: DownloadableModelInfo[]) => {
     const progress = progressMap[m.id]
     const isDownloading = isModelBusy(m)
     const desc = modelDesc(m.id, t)
+    const name = modelDisplayName(m.id, t, m.display_name)
     return (
-      <div key={m.id} className="py-3 first:pt-0 last:pb-0">
-        <div className="flex items-center gap-3">
-          <div className="flex-1 min-w-0">
-            <div className="truncate text-sm font-medium">{modelDisplayName(m.id, t, m.display_name)}</div>
+      <div key={choices ? 'summary' : m.id} className="py-3 first:pt-0 last:pb-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 basis-52">
+            {choices && choices.length > 1 ? (
+              <Select value={m.id} onValueChange={setSummaryModelId}>
+                <SelectTrigger aria-label={t.setGroupSummary} className="max-w-xs">
+                  <SelectValue>{name}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {choices.map((choice) => (
+                    <SelectItem key={choice.id} value={choice.id}>
+                      {modelDisplayName(choice.id, t, choice.display_name)} · {' '}
+                      {choice.installed ? t.setInstalled : isModelBusy(choice) ? t.setDownloading : formatSize(choice.size_bytes)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="text-sm font-medium">{name}</div>
+            )}
             {formatSize(m.size_bytes) && (
               <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                 {formatSize(m.size_bytes)}
@@ -168,15 +196,21 @@ export function ModelDownloadCard() {
     )
   }
 
-  // 按类别分组：ASR / 翻译 / 总结
-  const groups: { key: ModelGroup; title: string; items: DownloadableModelInfo[] }[] = (
+  const groups = (
     [
       { key: 'asr', title: t.setGroupAsr },
       { key: 'translate', title: t.setGroupTranslate },
       { key: 'summary', title: t.setGroupSummary },
     ] as const
   )
-    .map((g) => ({ ...g, items: models.filter((m) => modelGroup(m.id) === g.key) }))
+    .map((group) => {
+      const items = models.filter((model) => modelGroup(model.id) === group.key)
+      const defaultModel = items.find((model) => model.id === DEFAULT_LOCAL_MODELS[group.key])
+      const selectedModel = group.key === 'summary'
+        ? items.find((model) => model.id === summaryModelId)
+        : defaultModel
+      return { ...group, items, model: selectedModel ?? defaultModel ?? items[0] }
+    })
     .filter((g) => g.items.length > 0)
 
   return (
@@ -209,9 +243,22 @@ export function ModelDownloadCard() {
           <div className="py-3 text-sm text-muted-foreground">{t.setNoModels}</div>
         ) : (
           groups.map((g) => (
-            <div key={g.key} className="mb-4 last:mb-0">
+            <div id={'models-' + g.key} key={g.key} className="mb-4 scroll-mt-4 last:mb-0">
               <h3 className="text-xs font-semibold text-muted-foreground mb-1">{g.title}</h3>
-              <div className="divide-y divide-border/60">{g.items.map(renderModel)}</div>
+              {g.key === 'summary' && (
+                <p className="mb-2 text-xs text-muted-foreground">{t.setSummaryModelOptional}</p>
+              )}
+              {renderModel(g.model, g.key === 'summary' ? g.items : undefined)}
+              {g.key !== 'summary' && g.items.length > 1 && (
+                <details className="mt-2">
+                  <summary className="w-fit cursor-pointer rounded-sm text-xs text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                    {t.setMoreLocalModels}
+                  </summary>
+                  <div className="mt-2 divide-y divide-border/60">
+                    {g.items.filter((model) => model.id !== g.model.id).map((model) => renderModel(model))}
+                  </div>
+                </details>
+              )}
             </div>
           ))
         )}

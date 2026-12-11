@@ -132,7 +132,7 @@ pub async fn translate_text(
 
         // Hy-MT2 LLM 引擎：校验模型已安装，走 llama-helper sidecar
         if !crate::model_download::hy_mt2_installed() {
-            return Err("Hy-MT2 翻译模型未安装，请先到设置页下载。".to_string());
+            return Err("Hy-MT3 Q4_K_M 翻译模型未安装，请先到设置页下载。".to_string());
         }
         return tokio::task::spawn_blocking(move || {
             use tauri::Emitter;

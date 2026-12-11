@@ -1044,7 +1044,9 @@ async fn run_retranscription<R: Runtime>(
 
     if is_xasr {
         use crate::audio::transcription::x_asr_provider::XAsrProvider;
-        let xasr_model = model.clone().unwrap_or_else(|| "x-asr-480ms".to_string());
+        let xasr_model = model
+            .clone()
+            .unwrap_or_else(|| crate::config::X_ASR_MODEL_ID.to_string());
         // Ensure engine is loaded
         if !crate::sherpa_onnx_engine::commands::is_xasr_engine_loaded() {
             if let Err(e) =

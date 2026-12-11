@@ -9,8 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { useMessages } from '@/i18n/useMessages'
 import { useSummaryGeneration, type SummaryGenerateParams } from '@/hooks/useSummaryGeneration'
-import { summaryExportMarkdown, summaryLoad, summarySave, getRemoteEnabled } from '@/services/ipc'
-import { useRemoteModelChoice } from '@/lib/remoteModelChoice'
+import { summaryExportMarkdown, summaryLoad, summarySave } from '@/services/ipc'
 import { openSummaryPrintWindow } from '@/lib/summaryPdf'
 
 interface SummaryResultDialogProps {
@@ -92,10 +91,6 @@ export function SummaryResultDialog({
     source,
     onSaved
   )
-  // 本地总结失败时可改用云端：模型沿用「会议总结」里持久化的远程选择
-  // （useRemoteModelChoice 内部会做用途过滤与失配纠正，不会落到只翻译的模型）。
-  const remoteChoice = useRemoteModelChoice('summary', { usage: 'summary' })
-  const [remoteEnabled, setRemoteEnabled] = useState<boolean | null>(null)
   const [copied, setCopied] = useState(false)
   /** 源码编辑（Markdown 原文）：默认不展开（用户只要格式预览）；编辑后即时预览 */
   const [sourceOpen, setSourceOpen] = useState(false)
@@ -107,12 +102,10 @@ export function SummaryResultDialog({
   const autoOpenedRef = useRef(false)
   // 防止同一轮打开重复发起生成（StrictMode 双调用 effect）
   const startedRef = useRef(false)
-  /** 本轮生成方式：用于给「本地模型 CPU 预填充慢」显示等待提示（2026-10-17） */
-  const [runningMethod, setRunningMethod] = useState<SummaryGenerateParams['method'] | null>(null)
 
   // 本地总结非流式：客户端计时，避免用户以为卡死而提前关窗。
   useEffect(() => {
-    if (!(streaming && !result && runningMethod === 'local')) {
+    if (!(streaming && !result)) {
       setLocalElapsedSecs(0)
       return
     }
@@ -122,7 +115,7 @@ export function SummaryResultDialog({
       setLocalElapsedSecs(Math.floor((Date.now() - startedAt) / 1000))
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [streaming, result, runningMethod])
+  }, [streaming, result])
 
 
   // 打开：生成模式自动开始生成；只读模式加载已保存内容
@@ -134,14 +127,9 @@ export function SummaryResultDialog({
       setThinkOpen(false)
       return
     }
-    // 远程开关状态（决定「改用云端总结」按钮还是「去设置开启」提示）
-    getRemoteEnabled()
-      .then(setRemoteEnabled)
-      .catch(() => setRemoteEnabled(false))
     if (startedRef.current) return
     startedRef.current = true
     if (generate) {
-      setRunningMethod(generate.method)
       start(generate)
     } else {
       reset()
@@ -178,23 +166,7 @@ export function SummaryResultDialog({
     reset()
     setSourceOpen(false)
     setDraft('')
-    setRunningMethod(generate.method)
     start(generate)
-  }
-
-  /** 本地总结失败后，用户**明确点击**才切云端（会上传转写文本，按 token 计费）。 */
-  const handleUseRemote = () => {
-    if (!generate || streaming) return
-    const remoteModelId = remoteChoice.value
-    if (!remoteModelId) {
-      toast.error(t.sumRemoteNoModel)
-      return
-    }
-    reset()
-    setSourceOpen(false)
-    setDraft('')
-    setRunningMethod('remote')
-    start({ ...generate, method: 'remote', remoteModelId })
   }
 
   /** 带格式复制：text/html（保留标题/列表/加粗）+ text/plain（Markdown 原文） */
@@ -333,26 +305,10 @@ export function SummaryResultDialog({
           </Button>
         </div>
 
-        {/* 本地总结失败（2026-10-17）：明确提示「会上传文本」，只有用户点击才切云端。
-            这是隐私约定：本地优先的用户绝不静默把转写送到云端。 */}
         {!streaming && error && error.code?.startsWith('local') && (
           <div className="shrink-0 mb-2 rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs">
             <div className="font-medium text-amber-800 dark:text-amber-200">{t.sumLocalFailHint}</div>
             <div className="mt-1 text-amber-700/90 dark:text-amber-300/80 break-words">{error.text}</div>
-            <div className="mt-2">
-              {remoteEnabled === false ? (
-                <span className="text-amber-700/90 dark:text-amber-300/80">{t.sumRemoteDisabledHint}</span>
-              ) : (
-                <Button
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={handleUseRemote}
-                  disabled={!remoteChoice.value}
-                >
-                  {t.sumUseRemote}
-                </Button>
-              )}
-            </div>
           </div>
         )}
 
@@ -381,7 +337,7 @@ export function SummaryResultDialog({
                 <ChevronRight className="h-3.5 w-3.5 text-amber-500" />
               )}
             </button>
-            {streaming && !result && runningMethod === 'local' && (
+            {streaming && !result && (
               <p className="border-t border-amber-200/60 dark:border-amber-800/60 px-3 py-1.5 text-[10px] leading-snug text-amber-700/90 dark:text-amber-300/90">
                 {t.sumLocalSlowHint}{' '}
                 <span className="font-mono">
