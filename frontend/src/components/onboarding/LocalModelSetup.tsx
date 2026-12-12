@@ -14,13 +14,11 @@ import {
 } from '@/components/ui/dialog'
 import { useModelDownload } from '@/hooks/useModelDownload'
 import { useMessages } from '@/i18n/useMessages'
-import { DEFAULT_LOCAL_MODELS, modelDisplayName, stageText } from '@/lib/modelDisplay'
-
-const requiredModelIds: readonly string[] = [DEFAULT_LOCAL_MODELS.asr, DEFAULT_LOCAL_MODELS.translate]
+import { initialModelDownloads, requiredModelIds, modelDisplayName, stageText } from '@/lib/modelDisplay'
 
 export function LocalModelSetup({ active }: { active: boolean }) {
   const t = useMessages()
-  const { models, loading, progressMap, isModelBusy, startDownload, refresh } = useModelDownload()
+  const { models, loading, progressMap, isModelBusy, startDownload, cancelDownload, refresh } = useModelDownload()
   const [dismissed, setDismissed] = useState(false)
   const [starting, setStarting] = useState(false)
   const wasActive = useRef(active)
@@ -32,6 +30,18 @@ export function LocalModelSetup({ active }: { active: boolean }) {
 
   const required = models.filter((model) => requiredModelIds.includes(model.id))
   const missing = required.filter((model) => !model.installed)
+
+  useEffect(() => {
+    if (!active || loading) return
+    let ids: string[]
+    try {
+      ids = initialModelDownloads(models, localStorage)
+    } catch {
+      return // Without persistent storage, leave downloading under user control.
+    }
+    for (const id of ids) void startDownload(id)
+  }, [active, loading, models, startDownload])
+
   if (!active || loading || required.length !== requiredModelIds.length || missing.length === 0) {
     return null
   }
@@ -88,7 +98,16 @@ export function LocalModelSetup({ active }: { active: boolean }) {
           {t.localSetupManage}
         </Link>
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => setDismissed(true)}>{t.localSetupLater}</Button>
+          <Button variant="outline" onClick={() => {
+            for (const model of missing) {
+              if (model.downloading || progressMap[model.id]?.stage === 'downloading') {
+                void cancelDownload(model.id)
+              }
+            }
+            setDismissed(true)
+          }}>
+            {missing.some(isModelBusy) ? t.comCancel : t.localSetupLater}
+          </Button>
           <Button disabled={starting || readyToDownload.length === 0} onClick={downloadMissing}>
             {starting || readyToDownload.length === 0 ? t.setDownloadingPending : t.localSetupDownload}
           </Button>

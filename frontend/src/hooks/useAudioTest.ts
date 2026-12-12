@@ -56,6 +56,8 @@ export function useAudioTest(
   const [finished, setFinished] = useState(false)
   const [levelPeak, setLevelPeak] = useState(0)
   const [levelActive, setLevelActive] = useState(false)
+  const systemHeard = useRef(false)
+  const [systemAudioMissing, setSystemAudioMissing] = useState(false)
   const clearTranscripts = useAppStore((s) => s.clearTranscripts)
 
   // 启动参数走 ref：effect 只在 active/runId 变化时执行，启动时读最新值，
@@ -102,6 +104,8 @@ export function useAudioTest(
       stopFinishTimer()
       const startTime = Date.now()
       const totalMs = totalSeconds * 1000
+      systemHeard.current = false
+      setSystemAudioMissing(false)
       setProgress(0)
       setIsPlaying(true)
 
@@ -111,6 +115,9 @@ export function useAudioTest(
         setProgress(pct)
         if (pct >= 100) {
           stopProgressTimer()
+          if (navigator.userAgent.includes('Macintosh')) {
+            setSystemAudioMissing(!systemHeard.current)
+          }
           setIsPlaying(false)
           // 播放结束后多等 4 秒让远程模型吐出尾部结果，然后自动停止测试（远程按时长计费）
           finishTimerRef.current = setTimeout(() => {
@@ -195,6 +202,10 @@ export function useAudioTest(
         // 能量条数据源：后端自检启动的 simple_level_monitor 推送的 audio-levels
         levelsUnlistenRef.current = await onAudioLevels((update) => {
           if (!mounted || !update.levels || update.levels.length === 0) return
+          // A microphone picking up the test speaker must not count as loopback.
+          if (progressTimerRef.current && update.levels.some((l) => l.device_type === 'output' && l.is_active)) {
+            systemHeard.current = true
+          }
           const maxPeak = Math.max(...update.levels.map((l) => l.peak_level))
           // EMA 平滑，波形手感与 mig 版一致
           smoothPeakRef.current = 0.25 * maxPeak + 0.75 * smoothPeakRef.current
@@ -268,6 +279,7 @@ export function useAudioTest(
     progress,
     isPlaying,
     finished,
+    systemAudioMissing,
     levelPeak,
     levelActive,
     replay,

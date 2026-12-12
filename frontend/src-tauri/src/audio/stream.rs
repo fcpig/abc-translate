@@ -180,7 +180,8 @@ impl AudioStream {
             anyhow::anyhow!("Failed to create Core Audio stream: {}", e)
         })?;
 
-        let sample_rate = core_stream.sample_rate();
+        let mut sample_rate = core_stream.sample_rate();
+        anyhow::ensure!(sample_rate > 0, "Invalid Core Audio sample rate");
         info!(
             "✅ Stream: Core Audio stream created with sample rate: {} Hz",
             sample_rate
@@ -188,21 +189,24 @@ impl AudioStream {
 
         // Create audio capture processor for pipeline integration
         // CRITICAL: Core Audio tap is MONO (with_mono_global_tap_excluding_processes)
-        let capture = AudioCapture::new(
-            device.clone(),
-            state.clone(),
-            sample_rate,
-            1, // Core Audio tap is MONO (not stereo!)
-            device_type,
-            recording_sender,
-        );
+        let source = device.clone();
+        let make_capture = move |rate| {
+            AudioCapture::new(
+                source.clone(),
+                state.clone(),
+                rate,
+                1,
+                device_type.clone(),
+                recording_sender.clone(),
+            )
+        };
+        let mut capture = make_capture(sample_rate);
 
         // Spawn task to process Core Audio stream samples
         // The stream needs to be polled continuously to produce samples
         let device_name = device.name.clone();
         info!("🔊 Stream: Spawning tokio task to poll Core Audio stream...");
         let task = tokio::spawn({
-            let capture = capture.clone();
             let mut stream = core_stream;
 
             async move {
@@ -217,18 +221,22 @@ impl AudioStream {
                     device_name
                 );
 
-                let mut _sample_count = 0u64;
+                let mut previous_rate = sample_rate;
                 while let Some(sample) = stream.next().await {
-                    _sample_count += 1;
-                    // if _sample_count % 48000 == 0 {
-                    //     info!("📊 Stream: Received {} samples from Core Audio stream", _sample_count);
-                    // }
-
                     buffer.push(sample);
                     frame_count += 1;
 
                     // Process when we have enough samples
                     if frame_count >= frames_per_chunk {
+                        // Ignore transient readings. Only replace the system resampler,
+                        // leaving the tap, microphone and recording session running.
+                        let rate = stream.sample_rate();
+                        if rate != sample_rate && rate == previous_rate && rate > 0 {
+                            info!("Core Audio sample rate changed: {sample_rate} -> {rate} Hz");
+                            capture = make_capture(rate);
+                            sample_rate = rate;
+                        }
+                        previous_rate = rate;
                         capture.process_audio_data(&buffer);
                         buffer.clear();
                         frame_count = 0;

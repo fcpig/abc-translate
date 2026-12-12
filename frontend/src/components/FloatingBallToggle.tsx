@@ -39,9 +39,9 @@ export function FloatingBallToggle() {
   return (
     <div className="flex items-center gap-2">
       {!on && !hintDismissed && (
-        <div className="flex max-w-[260px] items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground" role="status" aria-live="polite">
+        <div className="flex max-w-[260px] items-center gap-2 rounded-md border border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-200 pl-3 pr-1 py-1 text-xs font-medium" role="status" aria-live="polite">
           <span>{t.floatingBallHiddenHint}</span>
-          <button type="button" onClick={() => setHintDismissed(true)} aria-label={t.comClose} className="shrink-0 rounded p-1 hover:bg-primary/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          <button type="button" onClick={() => setHintDismissed(true)} aria-label={t.comClose} className="shrink-0 rounded p-1.5 hover:bg-orange-500/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-600">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>

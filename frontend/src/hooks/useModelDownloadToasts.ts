@@ -24,7 +24,9 @@ export function useModelDownloadToasts() {
       if (p.stage === 'done') {
         toast.success(tRef.current.setDownloadDone)
       } else if (p.stage === 'error') {
-        toast.error(p.message || tRef.current.setDownloadFailed)
+        toast.error(p.message === 'MODEL_NETWORK_RESTRICTED'
+          ? tRef.current.setDownloadRestricted
+          : p.message || tRef.current.setDownloadFailed)
       }
     }).then((fn) => {
       if (disposed) fn()

@@ -234,6 +234,11 @@ const MODELS: &[DownloadableModel] = &[
                 files: &["Qwen3.5-4B-Q4_K_M.gguf"],
             },
             ModelSource::Files {
+                base_url: "https://modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF",
+                resolve_path: "resolve/167b4afc359863325cb4164418c715421b4e9118",
+                files: &["Qwen3.5-4B-Q4_K_M.gguf"],
+            },
+            ModelSource::Files {
                 base_url: "https://hf-mirror.com/unsloth/Qwen3.5-4B-GGUF",
                 resolve_path: "resolve/720bb031aae5488eae5d6a78768e6d826662b2ae",
                 files: &["Qwen3.5-4B-Q4_K_M.gguf"],
@@ -273,18 +278,13 @@ const MODELS: &[DownloadableModel] = &[
         dir_name: crate::config::DEFAULT_TRANSLATION_MODEL,
         sources: &[
             ModelSource::Files {
-                base_url: "https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF",
-                resolve_path: "resolve/d90a5d2b61c8598c9cc313464bd74930f526fb2b",
-                files: &[crate::config::TRANSLATION_MODEL_FILENAME],
-            },
-            ModelSource::Files {
-                base_url: "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF",
-                resolve_path: "resolve/0296962",
-                files: &[crate::config::TRANSLATION_MODEL_FILENAME],
-            },
-            ModelSource::Files {
                 base_url: "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF",
                 resolve_path: "resolve/0296962",
+                files: &[crate::config::TRANSLATION_MODEL_FILENAME],
+            },
+            ModelSource::Files {
+                base_url: "https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF",
+                resolve_path: "resolve/d90a5d2b61c8598c9cc313464bd74930f526fb2b",
                 files: &[crate::config::TRANSLATION_MODEL_FILENAME],
             },
         ],
@@ -325,6 +325,8 @@ pub(crate) fn summary_model_installed(model_id: &str) -> bool {
 
 /// Hy-MT3 LLM 翻译模型 id（MODELS 注册表中的唯一条目）。
 pub const HY_MT2_MODEL_ID: &str = "hy-mt3-1.8b-q4_k_m";
+const QWEN35_Q4_K_M_SHA256: &str =
+    "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4";
 const HY_MT3_Q4_K_M_SHA256: &str =
     "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942";
 
@@ -338,10 +340,10 @@ fn hy_mt3_file_in(models_dir: &Path, model: &DownloadableModel) -> Option<PathBu
                 dir.join("Hy-MT3-1.8B-Q4_k_M.gguf"),
             ]
         })
-        .find(|path| valid_hy_mt3_file(path, model.size_bytes))
+        .find(|path| valid_gguf_file(path, model.size_bytes))
 }
 
-fn valid_hy_mt3_file(path: &Path, expected_size: u64) -> bool {
+fn valid_gguf_file(path: &Path, expected_size: u64) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == expected_size)
         && check_gguf_magic(path).is_ok()
 }
@@ -434,34 +436,11 @@ fn source_label(url: &str) -> &'static str {
     }
 }
 
-/// 是否为国内镜像源（gh-proxy / hf-mirror / ModelScope），用于「镜像优先」排序。
-fn is_mirror_source(source: &ModelSource) -> bool {
-    let url = match source {
-        ModelSource::Archive { url } => url,
-        ModelSource::Files { base_url, .. } => base_url,
-    };
-    url.contains("gh-proxy.com") || url.contains("hf-mirror.com") || url.contains("modelscope.cn")
-}
-
 fn sha256_file(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut digest = Sha256::new();
     std::io::copy(&mut file, &mut digest)?;
     Ok(format!("{:x}", digest.finalize()))
-}
-
-fn source_priority(source: &ModelSource) -> u8 {
-    let url = match source {
-        ModelSource::Archive { url } => *url,
-        ModelSource::Files { base_url, .. } => *base_url,
-    };
-    if url.contains("modelscope.cn") {
-        0
-    } else if is_mirror_source(source) {
-        1
-    } else {
-        2
-    }
 }
 
 /// 生成某个源的完整文件直链列表（与下载逻辑同一套 URL 拼接规则）。
@@ -752,17 +731,9 @@ async fn run_download<R: Runtime>(
     std::fs::create_dir_all(models_dir)
         .map_err(|e| format!("Failed to create models directory: {}", e))?;
 
-    // ModelScope 优先，其次其他镜像，最后官方源；手动选源时从该位置继续向后回退。
-    let sources_to_try: Vec<&ModelSource> = match source_index {
-        Some(i) => model.sources.iter().skip(i).collect(),
-        None => {
-            let mut all: Vec<&ModelSource> = model.sources.iter().collect();
-            all.sort_by_key(|s| source_priority(s));
-            all
-        }
-    };
-    let mut failures: Vec<String> = Vec::new();
-    for source in sources_to_try {
+    // Use the same order as the source picker, starting at any manual selection.
+    let mut failure = None;
+    for source in model.sources.iter().skip(source_index.unwrap_or(0)) {
         let result = match source {
             ModelSource::Archive { url } => {
                 run_archive_download(app, model, models_dir, url, cancel).await
@@ -786,25 +757,22 @@ async fn run_download<R: Runtime>(
         };
         match result {
             Ok(()) => {
-                failures.clear();
+                failure = None;
                 break;
             }
-            Err(e) if e == "cancelled" => return Err(e),
-            Err(e) => {
-                log::warn!("Model {} source failed: {}", model.id, e);
-                failures.push(e);
+            Err(DownloadError::Cancelled) => return Err("cancelled".into()),
+            Err(DownloadError::Network(reason)) => {
+                log::warn!("{} {}: {}", model.id, source_label_of(source), reason);
+                failure.get_or_insert_with(|| "MODEL_NETWORK_RESTRICTED".to_string());
+            }
+            Err(DownloadError::Other(reason)) => {
+                log::warn!("{} {}: {}", model.id, source_label_of(source), reason);
+                failure = Some(reason);
             }
         }
     }
-
-    if !failures.is_empty() {
-        if source_index.is_some() {
-            return Err(format!(
-                "所选下载源及后续备用源均失败：{}",
-                failures.join("；")
-            ));
-        }
-        return Err(format!("所有下载源均失败：{}", failures.join("；")));
+    if let Some(error) = failure {
+        return Err(error);
     }
 
     emit_progress(app, model.id, "verifying", 0, 1, None, None);
@@ -820,6 +788,18 @@ async fn run_download<R: Runtime>(
     Ok(())
 }
 
+enum DownloadError {
+    Cancelled,
+    Network(String),
+    Other(String),
+}
+
+impl From<String> for DownloadError {
+    fn from(reason: String) -> Self {
+        Self::Other(reason)
+    }
+}
+
 /// Download a single .tar.bz2 archive from `url` and extract it.
 async fn run_archive_download<R: Runtime>(
     app: &AppHandle<R>,
@@ -827,29 +807,13 @@ async fn run_archive_download<R: Runtime>(
     models_dir: &Path,
     url: &str,
     cancel: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<(), DownloadError> {
     let archive_path = models_dir.join(format!("{}.tar.bz2.part", model.dir_name));
 
-    emit_progress(
-        app,
-        model.id,
-        "downloading",
-        0,
-        model.size_bytes,
-        None,
-        Some(url),
-    );
-    if let Err(e) = download_file(app, model, url, &archive_path, cancel, 0, model.size_bytes).await
-    {
-        if e == "cancelled" {
-            return Err(e);
-        }
-        // Keep the .part file so the next source (or run) can resume.
-        return Err(format!("{}: {}", url, e));
-    }
+    download_file(app, model, url, &archive_path, cancel, 0, model.size_bytes).await?;
 
     if cancel.load(Ordering::SeqCst) {
-        return Err("cancelled".to_string());
+        return Err(DownloadError::Cancelled);
     }
 
     let app_handle = app.clone();
@@ -875,7 +839,7 @@ async fn run_files_download<R: Runtime>(
     resolve_path: &str,
     files: &[&str],
     cancel: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<(), DownloadError> {
     let target_dir = models_dir.join(model.dir_name);
     std::fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Failed to create model directory: {}", e))?;
@@ -888,7 +852,7 @@ async fn run_files_download<R: Runtime>(
         let dest = target_dir.join(local_name);
         // Skip files that already exist (resume across runs).
         let already_present = if model.id == HY_MT2_MODEL_ID {
-            valid_hy_mt3_file(&dest, total)
+            valid_gguf_file(&dest, total)
         } else {
             dest.is_file()
         };
@@ -904,17 +868,15 @@ async fn run_files_download<R: Runtime>(
             resolve_path,
             file
         );
-        if let Err(e) = download_file(app, model, &url, &part, cancel, completed_bytes, total).await
-        {
-            if e == "cancelled" {
-                return Err(e);
-            }
-            // Keep the .part file so the next source (or run) can resume.
-            return Err(format!("{}: {}", url, e));
-        }
+        download_file(app, model, &url, &part, cancel, completed_bytes, total).await?;
 
         let size = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-        if model.id == HY_MT2_MODEL_ID {
+        let expected_hash = match model.id {
+            HY_MT2_MODEL_ID => Some(HY_MT3_Q4_K_M_SHA256),
+            QWEN35_SUMMARY_MODEL_ID => Some(QWEN35_Q4_K_M_SHA256),
+            _ => None,
+        };
+        if let Some(expected_hash) = expected_hash {
             emit_progress(
                 app,
                 model.id,
@@ -924,22 +886,22 @@ async fn run_files_download<R: Runtime>(
                 None,
                 Some(&url),
             );
-            let matches_official = if valid_hy_mt3_file(&part, total) {
+            let matches_official = if valid_gguf_file(&part, total) {
                 let part_for_hash = part.clone();
                 tokio::task::spawn_blocking(move || sha256_file(&part_for_hash))
                     .await
                     .map_err(|e| format!("Hash verification task failed: {}", e))?
-                    .is_ok_and(|hash| hash == HY_MT3_Q4_K_M_SHA256)
+                    .is_ok_and(|hash| hash == expected_hash)
             } else {
                 false
             };
             if cancel.load(Ordering::SeqCst) {
-                return Err("cancelled".to_string());
+                return Err(DownloadError::Cancelled);
             }
             if !matches_official {
                 let _ = std::fs::remove_file(&part);
                 return Err(
-                    "Hy-MT3 Q4_K_M 文件大小、SHA-256 或 GGUF 格式与腾讯官方版本不符".to_string(),
+                    format!("{} 文件大小、SHA-256 或 GGUF 格式与发布版本不符", model.display_name).into(),
                 );
             }
         }
@@ -959,6 +921,13 @@ async fn run_files_download<R: Runtime>(
     Ok(())
 }
 
+const SPEED_WINDOW: std::time::Duration = std::time::Duration::from_secs(12);
+const MIN_BYTES_PER_SECOND: u64 = 16 * 1024;
+
+fn too_slow(bytes_this_window: u64) -> bool {
+    bytes_this_window < MIN_BYTES_PER_SECOND * SPEED_WINDOW.as_secs()
+}
+
 async fn download_file<R: Runtime>(
     app: &AppHandle<R>,
     model: &DownloadableModel,
@@ -967,32 +936,35 @@ async fn download_file<R: Runtime>(
     cancel: &AtomicBool,
     offset: u64,
     total_hint: u64,
-) -> Result<(), String> {
+) -> Result<(), DownloadError> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
 
     if cancel.load(Ordering::SeqCst) {
-        return Err("cancelled".to_string());
+        return Err(DownloadError::Cancelled);
     }
 
     let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
+        .connect_timeout(std::time::Duration::from_secs(6))
         .build()
         .map_err(|e| e.to_string())?;
 
     // Resume from an existing .part file via a Range request when possible.
     let existing = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
+    emit_progress(
+        app, model.id, "downloading", offset + existing, total_hint, None, Some(url),
+    );
     let mut request = client.get(url);
     if existing > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={}-", existing));
     }
 
     let response = tokio::select! {
-        _ = wait_for_cancellation(cancel) => return Err("cancelled".to_string()),
-        result = tokio::time::timeout(std::time::Duration::from_secs(20), request.send()) => {
+        _ = wait_for_cancellation(cancel) => return Err(DownloadError::Cancelled),
+        result = tokio::time::timeout(std::time::Duration::from_secs(10), request.send()) => {
             match result {
-                Ok(response) => response.map_err(|e| format!("HTTP request failed: {}", e))?,
-                Err(_) => return Err("Timed out waiting for download response".to_string()),
+                Ok(response) => response.map_err(|e| DownloadError::Network(format!("HTTP request failed: {}", e)))?,
+                Err(_) => return Err(DownloadError::Network("Timed out waiting for download response".to_string())),
             }
         }
     };
@@ -1001,14 +973,22 @@ async fn download_file<R: Runtime>(
     let resumed = if existing > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT {
         true
     } else if existing > 0 && status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
-        // The .part file is already complete (e.g. the app crashed before
-        // the rename); treat it as downloaded.
+        // A 416 alone does not prove that a partial file is complete.
+        let length = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("bytes */"))
+            .and_then(|value| value.parse::<u64>().ok());
+        if length != Some(existing) {
+            return Err(DownloadError::Network("Invalid resume range".into()));
+        }
         return Ok(());
     } else if status.is_success() {
         // Server does not support Range (or no resume requested): restart.
         false
     } else {
-        return Err(format!("HTTP {}", status));
+        return Err(DownloadError::Network(format!("HTTP {}", status)));
     };
 
     let base: u64 = if resumed { existing } else { 0 };
@@ -1032,30 +1012,41 @@ async fn download_file<R: Runtime>(
     let mut downloaded: u64 = base;
     let mut last_emit = std::time::Instant::now();
     let mut stream = response.bytes_stream();
+    // Only new bytes count. Receiving a tiny packet must not reset the deadline.
+    let mut window_start = base;
+    let mut last_data = tokio::time::Instant::now();
+    let mut deadline = last_data + SPEED_WINDOW;
 
     loop {
         let next_chunk = tokio::select! {
             _ = wait_for_cancellation(cancel) => {
                 drop(file);
                 // Keep the .part file so a later retry can resume.
-                return Err("cancelled".to_string());
+                return Err(DownloadError::Cancelled);
             }
-            result = tokio::time::timeout(std::time::Duration::from_secs(20), stream.next()) => {
-                match result {
-                    Ok(next) => next,
-                    Err(_) => {
-                        drop(file);
-                        return Err("Download stalled: no data received for 20 seconds".to_string());
-                    }
+            _ = tokio::time::sleep_until(last_data + SPEED_WINDOW) => {
+                return Err(DownloadError::Network("Download stalled".into()));
+            }
+            _ = tokio::time::sleep_until(deadline) => {
+                if too_slow(downloaded - window_start) {
+                    file.flush().await.map_err(|e| e.to_string())?;
+                    return Err(DownloadError::Network("Download below 16 KiB/s for 12s".into()));
                 }
+                window_start = downloaded;
+                deadline = tokio::time::Instant::now() + SPEED_WINDOW;
+                continue;
             }
+            result = stream.next() => result,
         };
         let Some(chunk) = next_chunk else { break };
-        let chunk = chunk.map_err(|e| format!("Download interrupted: {}", e))?;
+        let chunk = chunk.map_err(|e| DownloadError::Network(format!("Download interrupted: {}", e)))?;
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("Write failed: {}", e))?;
         downloaded += chunk.len() as u64;
+        if !chunk.is_empty() {
+            last_data = tokio::time::Instant::now();
+        }
 
         // Throttle progress events to ~2 per second.
         if last_emit.elapsed() >= std::time::Duration::from_millis(500) {
@@ -1074,7 +1065,7 @@ async fn download_file<R: Runtime>(
 
     if cancel.load(Ordering::SeqCst) {
         drop(file);
-        return Err("cancelled".to_string());
+        return Err(DownloadError::Cancelled);
     }
 
     file.flush().await.map_err(|e| e.to_string())?;
@@ -1345,7 +1336,7 @@ fn import_gguf<R: Runtime>(
     let dest = if model.id == HY_MT2_MODEL_ID {
         let expected = crate::config::TRANSLATION_MODEL_FILENAME;
         if !file_name.to_string_lossy().eq_ignore_ascii_case(expected)
-            || !valid_hy_mt3_file(file, model.size_bytes)
+            || !valid_gguf_file(file, model.size_bytes)
         {
             return Err(format!("请选择完整的腾讯官方模型文件 {}", expected));
         }
@@ -1597,10 +1588,18 @@ mod tests {
     }
 
     #[test]
+    fn low_speed_threshold_counts_only_new_bytes() {
+        assert!(too_slow(0));
+        assert!(too_slow(1024 * 12));
+        assert!(!too_slow(16 * 1024 * 12));
+    }
+
+    #[test]
     fn registry_sources_are_ordered_official_first() {
         // Every model must have at least one source.
         for m in MODELS {
-            assert!(!m.sources.is_empty(), "model {} has no sources", m.id);
+            assert!(matches!(source_label_of(&m.sources[0]), "GitHub" | "HuggingFace"));
+            assert!((2..=3).contains(&m.sources.len()));
         }
 
         // Archive models: GitHub release first, gh-proxy mirror second.
@@ -1701,17 +1700,16 @@ mod tests {
             assert!(urls[0].ends_with("onnx/encoder_model_int8.onnx"));
         }
 
+        let summary = find_model(QWEN35_SUMMARY_MODEL_ID).unwrap();
+        let labels: Vec<_> = summary.sources.iter().map(source_label_of).collect();
+        assert_eq!(labels, ["HuggingFace", "ModelScope", "hf-mirror 镜像"]);
+
         // GGUF 模型：单文件直链。
         let m = find_model("hy-mt3-1.8b-q4_k_m").unwrap();
         let labels: Vec<_> = m.sources.iter().map(source_label_of).collect();
-        assert_eq!(labels, ["ModelScope", "hf-mirror 镜像", "HuggingFace"]);
-        let mut automatic_order: Vec<_> = m.sources.iter().collect();
-        automatic_order.sort_by_key(|source| source_priority(source));
-        let automatic_labels: Vec<_> = automatic_order.iter().map(|s| source_label_of(s)).collect();
-        assert_eq!(
-            automatic_labels,
-            ["ModelScope", "hf-mirror 镜像", "HuggingFace"]
-        );
+        assert_eq!(labels, ["HuggingFace", "ModelScope"]);
+        assert_eq!(source_urls(&m.sources[0]), [crate::config::TRANSLATION_MODEL_URL]);
+        assert_eq!(source_urls(&m.sources[1]), [crate::config::TRANSLATION_MODEL_MIRROR_URL]);
         for s in m.sources {
             let urls = source_urls(s);
             assert_eq!(urls.len(), 1);

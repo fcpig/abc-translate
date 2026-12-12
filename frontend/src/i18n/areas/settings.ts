@@ -86,6 +86,7 @@ export interface SettingsMessages {
   setStageVerifying: string
   setDownloadDone: string
   setDownloadFailed: string
+  setDownloadRestricted: string
   setImport: string
   setImportFolder: string
   setImportDone: string
@@ -214,7 +215,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutDownload: "Download latest",
     setAboutWindowsUpdates: "Windows updates",
     setAboutReleasePage: "GitHub download page",
-    setAboutReleaseUnavailable: "No Windows installer is available to check on GitHub.",
+    setAboutReleaseUnavailable: "No installer was found for this system.",
     setUpdFound: "Version {version} is available",
     setUpdNow: "Update now",
     setUpdDownloading: "Downloading {percent}%",
@@ -259,6 +260,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setStageVerifying: "Verifying…",
     setDownloadDone: "Model downloaded",
     setDownloadFailed: "Model download failed",
+    setDownloadRestricted: "Your network appears to be restricted. Enable a proxy and try again.",
     setImport: "Import",
     setImportFolder: "Import folder",
     setImportDone: "Model imported",
@@ -380,7 +382,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutDownload: "下载最新版",
     setAboutWindowsUpdates: "Windows 更新",
     setAboutReleasePage: "打开 GitHub 下载页",
-    setAboutReleaseUnavailable: "GitHub 暂无可读取的 Windows 安装包。",
+    setAboutReleaseUnavailable: "暂未找到适用于当前系统的安装包。",
     setUpdFound: "发现新版本 {version}",
     setUpdNow: "立即更新",
     setUpdDownloading: "正在下载 {percent}%",
@@ -425,6 +427,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setStageVerifying: "校验中…",
     setDownloadDone: "模型下载完成",
     setDownloadFailed: "模型下载失败",
+    setDownloadRestricted: "您的网络环境受限，请开启代理后再试。",
     setImport: "导入",
     setImportFolder: "导入文件夹",
     setImportDone: "模型导入完成",
@@ -546,7 +549,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutDownload: "下載最新版",
     setAboutWindowsUpdates: "Windows 更新",
     setAboutReleasePage: "開啟 GitHub 下載頁面",
-    setAboutReleaseUnavailable: "GitHub 目前沒有可供檢查的 Windows 安裝程式。",
+    setAboutReleaseUnavailable: "暫時找不到適用於目前系統的安裝程式。",
     setUpdFound: "發現新版本 {version}",
     setUpdNow: "立即更新",
     setUpdDownloading: "正在下載 {percent}%",
@@ -591,6 +594,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setStageVerifying: "校驗中…",
     setDownloadDone: "模型下載完成",
     setDownloadFailed: "模型下載失敗",
+    setDownloadRestricted: "您的網路環境受限，請開啟代理後再試。",
     setImport: "匯入",
     setImportFolder: "匯入資料夾",
     setImportDone: "模型匯入完成",
@@ -712,7 +716,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutDownload: "최신 버전 다운로드",
     setAboutWindowsUpdates: "Windows 업데이트",
     setAboutReleasePage: "GitHub 다운로드 페이지 열기",
-    setAboutReleaseUnavailable: "GitHub에서 확인할 수 있는 Windows 설치 프로그램이 없습니다.",
+    setAboutReleaseUnavailable: "현재 시스템에 맞는 설치 프로그램을 찾을 수 없습니다.",
     setUpdFound: "새 버전 {version} 사용 가능",
     setUpdNow: "지금 업데이트",
     setUpdDownloading: "다운로드 중 {percent}%",
@@ -757,6 +761,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setStageVerifying: "검증 중…",
     setDownloadDone: "모델 다운로드가 완료되었습니다",
     setDownloadFailed: "모델 다운로드에 실패했습니다",
+    setDownloadRestricted: "네트워크가 제한되어 있습니다. 프록시를 켜고 다시 시도하세요.",
     setImport: "가져오기",
     setImportFolder: "폴더 가져오기",
     setImportDone: "모델을 가져왔습니다",
@@ -878,7 +883,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutDownload: "最新版をダウンロード",
     setAboutWindowsUpdates: "Windows の更新",
     setAboutReleasePage: "GitHub のダウンロードページを開く",
-    setAboutReleaseUnavailable: "GitHub で確認できる Windows インストーラーがありません。",
+    setAboutReleaseUnavailable: "このシステムに対応するインストーラーが見つかりませんでした。",
     setUpdFound: "新しいバージョン {version} があります",
     setUpdNow: "今すぐ更新",
     setUpdDownloading: "ダウンロード中 {percent}%",
@@ -923,6 +928,7 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setStageVerifying: "検証中…",
     setDownloadDone: "モデルのダウンロードが完了しました",
     setDownloadFailed: "モデルのダウンロードに失敗しました",
+    setDownloadRestricted: "ネットワークが制限されています。プロキシを有効にして再試行してください。",
     setImport: "インポート",
     setImportFolder: "フォルダをインポート",
     setImportDone: "モデルをインポートしました",

@@ -243,42 +243,48 @@ const ASR_WARN_EN = {
   reconnectingLong: 'Remote recognition has been offline for a while — still reconnecting (recording continues)…',
   upstreamStalled: 'The recognition service stopped responding — rebuilding the connection…',
   consumerGone: 'Transcription stopped unexpectedly. Please stop and restart the recording; recognized text so far will be saved.',
+  systemAudioMissing: 'No system audio detected. Check your output device and system audio recording permission.',
 }
 const ASR_WARN_ZH = {
   reconnecting: '远程识别连接中断，正在自动重连…',
   reconnectingLong: '远程识别已断线较久，仍在自动重连（录音未中断）…',
   upstreamStalled: '识别服务长时间无响应，正在重建连接…',
   consumerGone: '转写已中断（识别任务意外退出）。建议停止录音后重新开始；已识别的文字会在停止时保存。',
+  systemAudioMissing: '未检测到系统声音。请检查输出设备和系统音频录制权限。',
 }
 const ASR_WARN_ZH_HANT = {
   reconnecting: '遠端識別連線中斷，正在自動重連…',
   reconnectingLong: '遠端識別已斷線較久，仍在自動重連（錄音未中斷）…',
   upstreamStalled: '識別服務長時間無響應，正在重建連線…',
   consumerGone: '轉寫已中斷（識別任務意外退出）。建議停止錄音後重新開始；已識別的文字會在停止時儲存。',
+  systemAudioMissing: '未偵測到系統聲音。請檢查輸出裝置與系統音訊錄製權限。',
 }
 const ASR_WARN_KO = {
   reconnecting: '원격 인식 연결이 끊겨 자동으로 다시 연결합니다…',
   reconnectingLong: '원격 인식이 끊긴 지 오래되었습니다. 계속 다시 연결하는 중입니다(녹음은 계속됩니다)…',
   upstreamStalled: '인식 서비스가 응답하지 않습니다. 연결을 다시 만드는 중입니다…',
   consumerGone: '전사가 예기치 않게 중단되었습니다. 녹음을 중지하고 다시 시작하세요. 지금까지 인식된 텍스트는 저장됩니다.',
+  systemAudioMissing: '시스템 소리가 감지되지 않았습니다. 출력 기기와 시스템 오디오 녹음 권한을 확인하세요.',
 }
 const ASR_WARN_JA = {
   reconnecting: 'リモート認識が切断されました。自動で再接続しています…',
   reconnectingLong: 'リモート認識が長時間切断されています。引き続き再接続中です（録音は継続）…',
   upstreamStalled: '認識サービスが応答していません。接続を再構築しています…',
   consumerGone: '文字起こしが予期せず停止しました。録音を停止して再開してください。認識済みのテキストは保存されます。',
+  systemAudioMissing: 'システム音声が検出されませんでした。出力デバイスとシステム音声の録音権限を確認してください。',
 }
 
 /** code → 文案；未知 code 回退后端给的 message（网关直接下发的中文错误等）。 */
 function asrWarningText(
   code: string,
   fallback: string,
-  m: { reconnecting: string; reconnectingLong: string; upstreamStalled: string; consumerGone: string },
+  m: typeof ASR_WARN_EN,
 ): string {
   if (code === 'reconnecting') return m.reconnecting
   if (code === 'reconnecting_long') return m.reconnectingLong
   if (code === 'upstream_stalled') return m.upstreamStalled
   if (code === 'consumer_gone') return m.consumerGone
+  if (code === 'system_audio_missing') return m.systemAudioMissing
   return fallback
 }
 
@@ -335,7 +341,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recLabelSpeaker: 'Speaker: ',
     recNoDevice: 'Not detected',
     recAudioDevices: 'Audio Devices',
-    recOpenSoundTitle: 'Open Windows Sound settings (audio devices page)',
+    recOpenSoundTitle: 'Open system sound settings',
     recSourceHint: 'Records both system playback and microphone input',
     recNoModelTitle: 'Default speech model is missing',
     recNoModelLink: 'Open model settings',
@@ -344,7 +350,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recMicShort: 'Mic',
     recSysShort: 'Sys',
     recMicLevelTitle: 'Microphone level (should fluctuate when you speak; a constantly empty bar means no audio is reaching the app)',
-    recMicMutedHint: 'Mic is muted by default — only system audio is recorded. Click to unmute for speaking or in-person meetings',
+    recMicMutedHint: 'Click the button above to start recording your voice.',
     recMicMutedHintDismiss: 'Hide',
     recSysLevelTitle: 'System audio level (should fluctuate while sound is playing)',
     recSetupTitle: 'Before You Start Recording',
@@ -515,7 +521,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recLabelSpeaker: '播放：',
     recNoDevice: '未检测到',
     recAudioDevices: '音频设备',
-    recOpenSoundTitle: '打开 Windows 声音设置（音频设备页面）',
+    recOpenSoundTitle: '打开系统声音设置',
     recSourceHint: '同时录制系统播放和麦克风输入的音频',
     recNoModelTitle: '尚未安装默认语音识别模型',
     recNoModelLink: '打开模型设置',
@@ -524,7 +530,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recMicShort: '麦',
     recSysShort: '系',
     recMicLevelTitle: '麦克风电平（说话时应有波动；恒为空说明系统未送到声音）',
-    recMicMutedHint: '麦克风默认静音，只录系统声音；需要自己发言或录制面对面会议时，点此开启麦克风',
+    recMicMutedHint: '点击上方按钮，开始录制自己的声音。',
     recMicMutedHintDismiss: '不再显示',
     recSysLevelTitle: '系统音频电平（播放声音时应有波动）',
     recSetupTitle: '开始录音前确认',
@@ -695,7 +701,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recLabelSpeaker: '播放：',
     recNoDevice: '未檢測到',
     recAudioDevices: '音訊裝置',
-    recOpenSoundTitle: '開啟 Windows 聲音設定（音訊裝置頁面）',
+    recOpenSoundTitle: '開啟系統聲音設定',
     recSourceHint: '同時錄製系統播放和麥克風輸入的音訊',
     recNoModelTitle: '尚未安裝預設語音識別模型',
     recNoModelLink: '開啟模型設定',
@@ -704,7 +710,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recMicShort: '麥',
     recSysShort: '系',
     recMicLevelTitle: '麥克風電平（說話時應有波動；恆為空說明系統未送到聲音）',
-    recMicMutedHint: '麥克風預設靜音，只錄系統聲音；需要自己發言或錄製面對面會議時，點此開啟麥克風',
+    recMicMutedHint: '點擊上方按鈕，開始錄製自己的聲音。',
     recMicMutedHintDismiss: '不再顯示',
     recSysLevelTitle: '系統音訊電平（播放聲音時應有波動）',
     recSetupTitle: '開始錄音前確認',
@@ -874,7 +880,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recLabelSpeaker: '스피커: ',
     recNoDevice: '감지되지 않음',
     recAudioDevices: '오디오 기기',
-    recOpenSoundTitle: 'Windows 소리 설정 열기(오디오 기기 페이지)',
+    recOpenSoundTitle: '시스템 소리 설정 열기',
     recSourceHint: '시스템 재생 음성과 마이크 입력을 함께 녹음합니다',
     recNoModelTitle: '기본 음성 인식 모델이 설치되어 있지 않습니다',
     recNoModelLink: '모델 설정 열기',
@@ -883,7 +889,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recMicShort: 'Mic',
     recSysShort: 'Sys',
     recMicLevelTitle: '마이크 레벨(말할 때 움직여야 합니다. 계속 비어 있으면 시스템에서 소리가 전달되지 않는 것입니다)',
-    recMicMutedHint: '마이크는 기본 음소거이며 시스템 오디오만 녹음됩니다. 발언하거나 대면 회의를 녹음하려면 클릭해 해제하세요',
+    recMicMutedHint: '위 버튼을 눌러 내 목소리 녹음을 시작하세요.',
     recMicMutedHintDismiss: '숨기기',
     recSysLevelTitle: '시스템 오디오 레벨(소리 재생 시 움직여야 합니다)',
     recSetupTitle: '녹음 시작 전 확인',
@@ -1054,7 +1060,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recLabelSpeaker: 'スピーカー: ',
     recNoDevice: '未検出',
     recAudioDevices: 'オーディオデバイス',
-    recOpenSoundTitle: 'Windows のサウンド設定（オーディオデバイスページ）を開きます',
+    recOpenSoundTitle: 'システムのサウンド設定を開く',
     recSourceHint: 'システム再生音とマイク入力を同時に録音します',
     recNoModelTitle: '既定の音声認識モデルがインストールされていません',
     recNoModelLink: 'モデル設定を開く',
@@ -1063,7 +1069,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recMicShort: 'Mic',
     recSysShort: 'Sys',
     recMicLevelTitle: 'マイクレベル（話すと変動します。常に空の場合は音声が届いていません）',
-    recMicMutedHint: 'マイクは既定でミュートされており、システム音声のみ録音します。発言や対面会議の録音はクリックで解除してください',
+    recMicMutedHint: '上のボタンを押して、自分の声の録音を開始します。',
     recMicMutedHintDismiss: '非表示',
     recSysLevelTitle: 'システム音声レベル（音の再生中に変動します）',
     recSetupTitle: '録音開始前の確認',

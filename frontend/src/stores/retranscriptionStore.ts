@@ -79,9 +79,8 @@ export const useRetranscriptionStore = create<RetranscriptionState>((set) => ({
 
   setProgress: (p) =>
     set((s) => {
-      // 只接受当前任务的事件；进度单调不回退（心跳消息与阶段消息可能交错）
-      if (s.meetingId && p.meeting_id !== s.meetingId) return s
-      const progress = s.progress == null ? p.progress_percentage : Math.max(s.progress, p.progress_percentage)
+      if (p.meeting_id !== s.meetingId) return s
+      const progress = p.stage === 'complete' ? 100 : s.progress
       return { progress, message: p.message || s.message, stage: p.stage || s.stage }
     }),
 

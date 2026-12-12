@@ -2,17 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, Copy, Check, ChevronDown, Loader2, X } from 'lucide-react'
+import { ArrowLeftRight, Copy, Check, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { Button } from '@/components/ui/button'
-import { translateText, getTranslationEngine, setTranslationEngine as ipcSetTranslationEngine, getTranslationTargetLang, setTranslationTargetLang as ipcSetTranslationTargetLang, setTranslationHomeLang, onTranslateTextStream } from '@/services/ipc'
+import { translateText, getTranslationEngine, getTranslationTargetLang, setTranslationTargetLang as ipcSetTranslationTargetLang, setTranslationHomeLang, onTranslateTextStream } from '@/services/ipc'
 import { useTranslatePageStore } from '@/stores/translatePageStore'
 import { useLanguageStore } from '@/stores/languageStore'
 import { detectSpokenLanguage } from '@/lib/spokenLanguage'
 import { useMessages } from '@/i18n/useMessages'
 import { getTranslateTargetLangs, translateTargetLangLabel, defaultTargetLang } from '@/lib/translateTargetLangs'
-import { ModelPickerDialog } from '@/components/translate/ModelPickerDialog'
 import type { TranslationEngine } from '@/types'
 
 export default function TranslatePage() {
@@ -31,7 +30,6 @@ export default function TranslatePage() {
   const [copied, setCopied] = useState(false)
   const [modelMissing, setModelMissing] = useState(false)
   const [engine, setEngine] = useState<TranslationEngine>('opus')
-  const [modelPickerOpen, setModelPickerOpen] = useState(false)
 
   // 请求代际：取消时 +1，迟到结果比对不一致则丢弃
   const requestIdRef = useRef(0)
@@ -78,21 +76,6 @@ export default function TranslatePage() {
     }
   }, [setOutput])
 
-  const handleEngineChange = useCallback((next: TranslationEngine) => {
-    setEngine((prev) => {
-      ipcSetTranslationEngine(next).catch(() => setEngine(prev))
-      return next
-    })
-    // 切换引擎后若当前目标语言不再可用（如 hymt2 的日语切到 opus），回退默认目标
-    const home = useLanguageStore.getState().language
-    if (!getTranslateTargetLangs(next).includes(useTranslatePageStore.getState().targetLang)) {
-      const fallback = defaultTargetLang(home)
-      setTargetLang(fallback)
-      ipcSetTranslationTargetLang(fallback).catch(() => {})
-    }
-  }, [setTargetLang])
-
-  // 目标语言切换：同时写 store 与后端全局值，失败回滚
   const handleTargetLangChange = useCallback((lang: string) => {
     const prev = useTranslatePageStore.getState().targetLang
     setTargetLang(lang)
@@ -111,14 +94,6 @@ export default function TranslatePage() {
 
   const detectedSourceLang = useMemo(() => detectSpokenLanguage(input), [input])
   const inputIsZh = sourceLang === 'auto' ? detectedSourceLang === 'zh' : sourceLang === 'zh'
-  const sourceLabel = input.trim()
-    ? sourceLang === 'auto'
-      ? detectedSourceLang
-        ? translateTargetLangLabel(detectedSourceLang, t)
-        : t.trAutoDetect
-      : translateTargetLangLabel(sourceLang, t)
-    : t.trAutoDetect
-  const targetLabel = translateTargetLangLabel(targetLang, t)
   const showSwap =
     !!input.trim() && ((targetLang === 'en' && inputIsZh) || (targetLang === 'zh' && (sourceLang === 'en' || (sourceLang === 'auto' && detectedSourceLang === 'en'))))
 
@@ -183,63 +158,14 @@ export default function TranslatePage() {
 
   return (
     <div className="h-full flex flex-col bg-background px-5 pt-8 pb-5 gap-4 overflow-y-auto custom-scrollbar">
-      {/* 页头：标题 */}
-      <header className="shrink-0">
-        <h1 className="text-xl font-semibold">{t.trTitle}</h1>
-      </header>
-
-      {/* 语言指示 + 交换 + 翻译按钮（同一行） */}
-      <div className="flex items-center gap-3 shrink-0">
-        <select
-          aria-label={t.trAutoDetect}
-          className="h-8 max-w-[150px] rounded-md border border-input bg-muted px-2 text-sm font-medium"
-          value={sourceLang}
-          onChange={(event) => setSourceLang(event.target.value)}
-        >
-          <option value="auto">{t.trAutoDetect}{input.trim() && detectedSourceLang ? ` · ${sourceLabel}` : ''}</option>
-          {targetLangOptions.map((option) => (
-            <option key={option.code} value={option.code}>{option.name}</option>
-          ))}
-        </select>
+      <header className="flex shrink-0 flex-wrap items-center gap-3">
+        <h1 className="mr-auto text-xl font-semibold">{t.trTitle}</h1>
         {showSwap && (
           <Button variant="outline" size="sm" className="gap-1.5" onClick={handleSwap} title={t.trSwapTitle}>
             <ArrowLeftRight className="h-3.5 w-3.5" />
             {t.trSwap}
           </Button>
         )}
-        <span className="text-sm font-medium min-w-[64px] text-center rounded-md bg-muted px-3 py-1.5">
-          {targetLabel}
-        </span>
-
-        <select
-          className="h-8 rounded-md border border-input bg-background px-2 text-xs shadow-sm focus:outline-none"
-          value={targetLang}
-          onChange={(e) => handleTargetLangChange(e.target.value)}
-          title={t.trTargetLang}
-        >
-          {targetLangOptions.map((o) => (
-            <option key={o.code} value={o.code}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-
-        {/* 模型选择：标题与按钮同行垂直居中，点击弹出卡片式模型选择弹窗 */}
-        <div className="flex items-center gap-2">
-          <span className="shrink-0 text-xs text-muted-foreground">{t.trModelLabel}</span>
-          <button
-            type="button"
-            onClick={() => setModelPickerOpen(true)}
-            title={t.trPickModel}
-            className="flex h-8 max-w-[220px] items-center gap-1.5 rounded-md border border-input bg-background px-2 text-xs shadow-sm hover:text-foreground"
-          >
-            <span className="truncate">{engine === 'opus' ? 'OPUS-MT' : 'Hy-MT3 Q4_K_M'}</span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          </button>
-        </div>
-
-        <div className="flex-1" />
-
         {translating ? (
           <>
             <Button disabled className="min-w-[96px]">
@@ -258,7 +184,7 @@ export default function TranslatePage() {
             <span className="text-xs text-muted-foreground">{t.trShortcutHint}</span>
           </>
         )}
-      </div>
+      </header>
 
       {/* 模型缺失提示 */}
       {modelMissing && (
@@ -276,9 +202,21 @@ export default function TranslatePage() {
 
       {/* 输入 / 输出 */}
       <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="flex flex-col min-h-0 rounded-md border bg-card">
-          <div className="flex items-center justify-between px-3 py-2 border-b">
-            <span className="text-xs font-medium text-muted-foreground">{sourceLabel}</span>
+        <div className="flex min-w-0 flex-col min-h-[212px] rounded-md border bg-card">
+          <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 border-b">
+            <select
+              aria-label={t.trSourceLang}
+              className="h-8 min-w-0 max-w-[75%] cursor-pointer rounded-md border border-primary/25 bg-background px-2 text-sm font-medium text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+              value={sourceLang}
+              onChange={(event) => setSourceLang(event.target.value)}
+            >
+              <option value="auto">
+                {t.trAutoDetect}{input.trim() && detectedSourceLang ? ' · ' + translateTargetLangLabel(detectedSourceLang, t) : ''}
+              </option>
+              {targetLangOptions.map((option) => (
+                <option key={option.code} value={option.code}>{option.name}</option>
+              ))}
+            </select>
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground/70">
                 {t.trCharCount.replace('{count}', String(input.length))}
@@ -299,9 +237,18 @@ export default function TranslatePage() {
           />
         </div>
 
-        <div className="flex flex-col min-h-0 rounded-md border bg-card">
-          <div className="flex items-center justify-between px-3 py-2 border-b">
-            <span className="text-xs font-medium text-muted-foreground">{targetLabel}</span>
+        <div className="flex min-w-0 flex-col min-h-[212px] rounded-md border bg-card">
+          <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 border-b">
+            <select
+              aria-label={t.trTargetLang}
+              className="h-8 min-w-0 max-w-[75%] cursor-pointer rounded-md border border-primary/25 bg-background px-2 text-sm font-medium text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+              value={targetLang}
+              onChange={(event) => handleTargetLangChange(event.target.value)}
+            >
+              {targetLangOptions.map((option) => (
+                <option key={option.code} value={option.code}>{option.name}</option>
+              ))}
+            </select>
             <div className="flex items-center gap-3">
               <button
                 className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 disabled:opacity-40"
@@ -328,14 +275,6 @@ export default function TranslatePage() {
           </div>
         </div>
       </div>
-
-      {/* 模型选择弹窗：卡片点选即切换引擎并关闭 */}
-      <ModelPickerDialog
-        open={modelPickerOpen}
-        onOpenChange={setModelPickerOpen}
-        engine={engine}
-        onChange={handleEngineChange}
-      />
     </div>
   )
 }

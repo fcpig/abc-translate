@@ -16,10 +16,22 @@ import {
   onRetranscriptionProgress,
 } from '@/services/ipc'
 import { useRetranscriptionStore } from '@/stores/retranscriptionStore'
+import { startWaitProgress } from '@/lib/waitProgress'
 import { useMessages } from '@/i18n/useMessages'
 
 export function useRetranscriptionEvents() {
   const t = useMessages()
+  const meetingId = useRetranscriptionStore((s) => s.meetingId)
+
+  useEffect(() => {
+    if (!meetingId) return
+    return startWaitProgress((progress) => {
+      const state = useRetranscriptionStore.getState()
+      if (state.meetingId === meetingId && progress > (state.progress ?? 0)) {
+        useRetranscriptionStore.setState({ progress })
+      }
+    })
+  }, [meetingId])
 
   useEffect(() => {
     let disposed = false

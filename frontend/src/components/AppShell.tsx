@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMessages } from '@/i18n/useMessages'
+import { useModelDownloadToasts } from '@/hooks/useModelDownloadToasts'
 import { useModelLoadingToasts } from '@/hooks/useModelLoadingToasts'
 import { useTranscripts } from '@/hooks/useTranscripts'
 import { useRecordingStateSync } from '@/hooks/useRecordingStateSync'
@@ -98,6 +99,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const rawPathname = usePathname()
   const pathname = rawPathname.replace(/\/$/, '') || '/'
   const t = useMessages()
+  useModelDownloadToasts()
   useModelLoadingToasts()
   useTranscriptionErrorToasts()
   // 实时转写事件全局监听（2026-09-24）：以前这个订阅挂在录音页的 TranscriptPanel 里，
@@ -251,7 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main className="flex-1 overflow-hidden relative">{children}</main>
 
-      <LocalModelSetup active={pathname !== '/' && pathname !== '/settings'} />
+      <LocalModelSetup active={pathname !== '/settings'} />
 
       {/* 底部栏：左侧技巧/推送轮播；右侧录音中指示（点击回实时转录页）+ 版本号 */}
       <footer className="shrink-0 h-8 flex items-center justify-between gap-3 border-t border-border/60 bg-card/50 backdrop-blur-sm select-none px-4 min-w-0">

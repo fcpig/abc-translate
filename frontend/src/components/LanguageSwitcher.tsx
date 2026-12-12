@@ -31,11 +31,11 @@ export function LanguageSwitcher() {
       <Select.Trigger
         aria-label={t.languageLabel}
         title={t.languageLabel}
-        className="flex items-center gap-1.5 h-8 px-2 rounded-md text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none"
+        className="flex items-center gap-1.5 h-8 px-2 rounded-md border border-primary/25 bg-primary/10 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Languages className="h-3.5 w-3.5" />
         <span>{currentLabel}</span>
-        <ChevronDown className="h-3 w-3 opacity-60" />
+        <ChevronDown className="h-3.5 w-3.5" />
       </Select.Trigger>
       <Select.Portal>
         <Select.Content

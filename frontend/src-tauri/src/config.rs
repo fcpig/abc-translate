@@ -32,7 +32,7 @@ pub const TRANSLATION_MODEL_URL: &str =
 
 /// Translation model mirror download URL
 pub const TRANSLATION_MODEL_MIRROR_URL: &str =
-    "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf";
+    "https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/d90a5d2b61c8598c9cc313464bd74930f526fb2b/Hy-MT3-1.8B-Q4_K_M.gguf";
 
 // === Translation inference parameters (official Hy-MT3 for 1.8B) ===
 // Reference: https://huggingface.co/tencent/Hy-MT3-1.8B

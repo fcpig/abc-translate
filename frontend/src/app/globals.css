@@ -144,3 +144,30 @@
   margin: 0.8em 0;
   border-color: hsl(var(--border));
 }
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:has([data-close-button]) {
+  padding-right: 48px;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  left: auto;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  pointer-events: auto;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button]:hover {
+  background: rgb(0 0 0 / 7%);
+}
+
+[data-sonner-toast] [data-close-button] svg {
+  width: 18px;
+  height: 18px;
+}

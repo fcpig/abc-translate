@@ -40,6 +40,20 @@ export const DEFAULT_LOCAL_MODELS = {
   summary: 'qwen3.5-4b-q4_k_m',
 } as const
 
+export const requiredModelIds: readonly string[] = [DEFAULT_LOCAL_MODELS.asr, DEFAULT_LOCAL_MODELS.translate]
+
+// Save the attempt before starting either transfer. A retry always needs a click.
+export function initialModelDownloads(
+  models: readonly { id: string; installed: boolean; downloading: boolean }[],
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+): string[] {
+  const key = 'abc.initialModelDownloadAttempted'
+  const required = models.filter(model => requiredModelIds.includes(model.id))
+  if (required.length !== requiredModelIds.length || storage.getItem(key)) return []
+  storage.setItem(key, '1')
+  return required.filter(model => !model.installed && !model.downloading).map(model => model.id)
+}
+
 export function modelGroup(id: string): ModelGroup {
   if (id === 'sense-voice' || id === 'x-asr-960ms') return 'asr'
   if (id.startsWith('opus-mt-') || id.startsWith('hy-mt3-')) return 'translate'

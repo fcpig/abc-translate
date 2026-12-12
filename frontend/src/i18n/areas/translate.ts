@@ -17,6 +17,7 @@ export interface TranslateMessages {
   trLangYue: string
   trLangTh: string
   trLangVi: string
+  trSourceLang: string
   trTargetLang: string
   trSwap: string
   trSwapTitle: string
@@ -88,6 +89,7 @@ export const TRANSLATE_MESSAGES: Record<Language, TranslateMessages> = {
     trLangYue: 'Cantonese',
     trLangTh: 'Thai',
     trLangVi: 'Vietnamese',
+    trSourceLang: 'Source language',
     trTargetLang: 'Target language',
     trSwap: 'Swap',
     trSwapTitle: 'Swap input and translation',
@@ -155,6 +157,7 @@ export const TRANSLATE_MESSAGES: Record<Language, TranslateMessages> = {
     trLangYue: '粤语',
     trLangTh: '泰语',
     trLangVi: '越南语',
+    trSourceLang: '源语言',
     trTargetLang: '目标语言',
     trSwap: '交换',
     trSwapTitle: '交换输入与译文',
@@ -222,6 +225,7 @@ export const TRANSLATE_MESSAGES: Record<Language, TranslateMessages> = {
     trLangYue: '粵語',
     trLangTh: '泰語',
     trLangVi: '越南語',
+    trSourceLang: '來源語言',
     trTargetLang: '目標語言',
     trSwap: '交換',
     trSwapTitle: '交換輸入與譯文',
@@ -289,6 +293,7 @@ export const TRANSLATE_MESSAGES: Record<Language, TranslateMessages> = {
     trLangYue: '광둥어',
     trLangTh: '태국어',
     trLangVi: '베트남어',
+    trSourceLang: '출발 언어',
     trTargetLang: '대상 언어',
     trSwap: '바꾸기',
     trSwapTitle: '입력과 번역 결과 바꾸기',
@@ -356,6 +361,7 @@ export const TRANSLATE_MESSAGES: Record<Language, TranslateMessages> = {
     trLangYue: '広東語',
     trLangTh: 'タイ語',
     trLangVi: 'ベトナム語',
+    trSourceLang: '原文の言語',
     trTargetLang: '対象言語',
     trSwap: '入れ替え',
     trSwapTitle: '入力と訳文を入れ替える',

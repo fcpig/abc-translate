@@ -45,6 +45,10 @@ name: Build Windows (nsis)
 on:
   workflow_dispatch:
     inputs:
+      publish_rolling:
+        description: '同时发布 Windows 滚动版本'
+        type: boolean
+        default: true
       profile:
         description: '构建档位：release=发布用（慢）｜dev=UI 验证用（快，程序慢一些）'
         type: choice
@@ -350,6 +354,7 @@ jobs:
       #   dev     档 → /releases/tag/windows-latest-dev   （UI 验证包，单独放，
       #                避免 debug 包覆盖掉正式测试包）
       - name: Publish to Releases (always-latest)
+        if: inputs.publish_rolling
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}

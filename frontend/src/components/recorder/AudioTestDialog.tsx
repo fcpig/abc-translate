@@ -148,7 +148,7 @@ export function AudioTestDialog({
   }
   const referenceText = effectiveTestLang ? testAudioReference(effectiveTestLang) : null
 
-  const { isLoading, error, segments, duration, progress, isPlaying, finished, levelPeak, levelActive, replay } =
+  const { isLoading, error, segments, duration, progress, isPlaying, finished, systemAudioMissing, levelPeak, levelActive, replay } =
     useAudioTest(modelName, open && started, micDevice || null, systemDevice || null, runId, remoteAsrValue || null, effectiveTestLang)
 
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -407,6 +407,11 @@ export function AudioTestDialog({
               </div>
               {finished && (
                 <p className="text-[11px] leading-snug text-muted-foreground">{t.recTestAutoStopped}</p>
+              )}
+              {finished && systemAudioMissing && !error && (
+                <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                  {t.recAsrWarningText('system_audio_missing', '')}
+                </p>
               )}
             </div>
 

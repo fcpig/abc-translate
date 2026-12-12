@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
+import { startWaitProgress } from '@/lib/waitProgress'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
-import { Mic, Square, Pause, Play, MicOff, Speaker, Languages, Captions, Info, AlertTriangle } from 'lucide-react'
+import { Mic, Square, Pause, Play, MicOff, Speaker, Languages, Captions, X, Info, AlertTriangle } from 'lucide-react'
 import { useAppStore } from '@/state'
 import { DEFAULT_ASR_MODEL, useRecorder, type RecordingStartError } from '@/hooks/useRecorder'
 import { useAudioLevel } from '@/hooks/useAudioLevel'
@@ -134,6 +135,15 @@ const SOFT_ACTIVE_BTN =
 
 export function RecorderControls() {
   const { isRecording, isPaused, isProcessing, shutdownProgress, shutdownMessage, startRecording, stopRecording, togglePause } = useRecorder()
+  const saving = isRecording && isProcessing
+  const [savingEstimate, setSavingEstimate] = useState(10)
+  useEffect(() => {
+    if (!saving) {
+      setSavingEstimate(10)
+      return
+    }
+    return startWaitProgress(setSavingEstimate)
+  }, [saving])
   const { modelCheck, refreshModels } = useRecorderInit()
   const t = useMessages()
 
@@ -459,9 +469,7 @@ export function RecorderControls() {
         <Button size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={stopRecording} disabled={isProcessing}>
           <Square className="h-4 w-4 fill-current" />
           {isProcessing
-            ? shutdownProgress != null && shutdownProgress > 0
-              ? `${t.recStopSaving} ${Math.round(shutdownProgress)}%`
-              : t.recStopSaving
+            ? `${t.recStopSaving} ${shutdownProgress === 100 ? 100 : savingEstimate}%`
             : t.recStop}
         </Button>
       ) : (
@@ -525,11 +533,14 @@ export function RecorderControls() {
             {isMicMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             {isMicMuted ? t.recMuted : t.recMute}
           </Button>
-
           {isMicMuted && !hintDismissed && (
-            <div className="w-[160px] rounded-md border border-primary/30 bg-primary/10 p-2 text-xs leading-relaxed text-foreground" role="status">
-              <button type="button" onClick={handleToggleMicMute} className="text-left underline underline-offset-2 hover:text-primary">{t.recMicMutedHint}</button>
-              <button type="button" onClick={dismissMicHint} className="mt-2 block font-medium text-primary hover:underline">{t.recMicMutedHintDismiss}</button>
+            <div className="-mt-2 flex w-[120px] py-1 items-center rounded-md border border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-200">
+              <button type="button" onClick={handleToggleMicMute} className="min-w-0 flex-1 rounded-l-md pl-1 text-left text-xs leading-4 hover:bg-orange-500/15">
+                {t.recMicMutedHint}
+              </button>
+              <button type="button" onClick={dismissMicHint} title={t.recMicMutedHintDismiss} aria-label={t.recMicMutedHintDismiss} className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-orange-500/15">
+                <X className="size-4" />
+              </button>
             </div>
           )}
 
@@ -884,7 +895,7 @@ export function RecorderInfo() {
         <LevelMeter
           label={t.recMicShort}
           value={audioLevels.mic}
-          title={isMicMuted ? t.recMicMutedHint : t.recMicLevelTitle}
+          title={isMicMuted ? t.recMuted : t.recMicLevelTitle}
           muted={isMicMuted}
         />
       </div>

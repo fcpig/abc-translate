@@ -334,6 +334,18 @@ async fn rebuild_streams_locked() -> Result<(), String> {
 // RECORDING COMMANDS
 // ============================================================================
 
+// A failed system stream can leave a working microphone. Warn once at startup
+// without inferring permission status from silence during a meeting.
+#[cfg(target_os = "macos")]
+fn warn_if_system_audio_missing<R: Runtime>(app: &AppHandle<R>, manager: &RecordingManager) {
+    if manager.get_state().get_system_device().is_none() {
+        let _ = app.emit(
+            "transcription-warning",
+            serde_json::json!({ "code": "system_audio_missing", "message": "" }).to_string(),
+        );
+    }
+}
+
 /// Start recording with default devices
 pub async fn start_recording<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     start_recording_with_meeting_name(app, None).await
@@ -585,6 +597,9 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
         )
         .await
         .map_err(|e| format!("Failed to start recording: {}", e))?;
+
+    #[cfg(target_os = "macos")]
+    warn_if_system_audio_missing(&app, &manager);
 
     // Keep a handle to the state for the default-device follower before moving
     // the manager into the global static.
@@ -878,6 +893,11 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
         )
         .await
         .map_err(|e| format!("Failed to start recording: {}", e))?;
+
+    #[cfg(target_os = "macos")]
+    if system_device_name.is_some() {
+        warn_if_system_audio_missing(&app, &manager);
+    }
 
     // Keep a handle to the state for the default-device follower before moving
     // the manager into the global static.

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { Loader2 } from 'lucide-react'
+import { createElement, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { onModelLoading } from '@/services/ipc'
@@ -26,7 +27,11 @@ export function useModelLoadingToasts() {
       const name = modelDisplayName(e.model)
       const m = tRef.current
       if (e.phase === 'start') {
-        toast.loading(m.modelLoadingStart.replace('{model}', name), { id, duration: Infinity })
+        // Sonner hides the close button on loading toasts. Keep the spinner in the title.
+        toast.message(createElement('span', { className: 'flex items-center gap-2' },
+          createElement(Loader2, { className: 'size-4 shrink-0 animate-spin' }),
+          m.modelLoadingStart.replace('{model}', name),
+        ), { id, duration: Infinity })
       } else if (e.phase === 'done') {
         const seconds = ((e.elapsed_ms ?? 0) / 1000).toFixed(1)
         if (firstLoadSeen.current.has(e.model)) {
