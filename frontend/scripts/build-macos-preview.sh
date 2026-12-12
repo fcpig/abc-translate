@@ -119,7 +119,7 @@ PY
 
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$info")
 output="$target_dir/macos-preview"
-dmg="ABC-Translate-$version-macOS-arm64-preview.dmg"
+dmg="ABC-Translate-$version-macOS-arm64.dmg"
 mkdir -p "$output" "$work_dir/disk"
 ditto "$app" "$work_dir/disk/ABC Translate.app"
 ln -s /Applications "$work_dir/disk/Applications"

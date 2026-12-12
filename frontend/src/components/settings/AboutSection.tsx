@@ -5,7 +5,7 @@ import { getVersion } from '@tauri-apps/api/app'
 import { isTauri } from '@tauri-apps/api/core'
 import { Button } from '@/components/ui/button'
 import { useMessages } from '@/i18n/useMessages'
-import { checkWindowsUpdate, SOURCE_REPOSITORY_URL, WINDOWS_RELEASE_URL, type WindowsUpdate } from '@/lib/windowsRelease'
+import { checkMacUpdate, checkWindowsUpdate, SOURCE_REPOSITORY_URL, WINDOWS_RELEASE_URL, type DesktopUpdate } from '@/lib/windowsRelease'
 import { openExternalUrl } from '@/services/ipc'
 
 function openLinkInBrowser(event: MouseEvent<HTMLAnchorElement>) {
@@ -18,7 +18,7 @@ export function AboutSection() {
   const t = useMessages()
   const [isMac, setIsMac] = useState(false)
   const [currentVersion, setCurrentVersion] = useState<string>()
-  const [update, setUpdate] = useState<WindowsUpdate | { kind: 'checking' | 'error' }>()
+  const [update, setUpdate] = useState<DesktopUpdate | { kind: 'checking' | 'error' }>()
 
   useEffect(() => {
     setIsMac(navigator.userAgent.includes('Macintosh'))
@@ -30,7 +30,7 @@ export function AboutSection() {
     try {
       const version = currentVersion ?? await getVersion()
       setCurrentVersion(version)
-      setUpdate(await checkWindowsUpdate(version))
+      setUpdate(await (isMac ? checkMacUpdate : checkWindowsUpdate)(version))
     } catch {
       setUpdate({ kind: 'error' })
     }
@@ -57,24 +57,24 @@ export function AboutSection() {
           {t.setAboutVersion} <span className="tabular-nums">{currentVersion ?? '—'}</span>
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          {!isMac && <Button
+          <Button
             type="button"
             variant="outline"
             onClick={checkForUpdates}
             disabled={update?.kind === 'checking'}
           >
             {t.setAboutCheckUpdate}
-          </Button>}
-          {(isMac || update?.kind === 'available' || update?.kind === 'networkError' || update?.kind === 'error' || update?.kind === 'unavailable') && <Button asChild>
+          </Button>
+          <Button asChild>
             <a
-              href={isMac ? SOURCE_REPOSITORY_URL + '/releases' : WINDOWS_RELEASE_URL}
+              href={update?.kind === 'available' ? update.downloadUrl : isMac ? SOURCE_REPOSITORY_URL + '/releases' : WINDOWS_RELEASE_URL}
               target="_blank"
               rel="noreferrer"
               onClick={openLinkInBrowser}
             >
-              {t.setAboutReleasePage}
+              {update?.kind === 'available' ? t.setAboutDownload : t.setAboutReleasePage}
             </a>
-          </Button>}
+          </Button>
         </div>
         {update && <p role="status" className="text-muted-foreground">{status[update.kind]}</p>}
       </section>

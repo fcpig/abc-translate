@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkWindowsUpdate } from '../src/lib/windowsRelease.ts'
+import { checkMacUpdate, checkWindowsUpdate } from '../src/lib/windowsRelease.ts'
 
 function installer(name) {
   return { name, state: 'uploaded', size: 1024 }
@@ -45,4 +45,19 @@ test('reports connection failures and timeouts separately from release errors', 
 
   fetch.mock.mockImplementation(async () => { throw new DOMException('Timed out', 'TimeoutError') })
   assert.deepEqual(await checkWindowsUpdate('0.2.2'), { kind: 'networkError' })
+})
+
+test('Mac updates require a matching stable version tag and ARM64 DMG', async (t) => {
+  const mac = (v) => ({ tag_name: 'v' + v, assets: [installer('ABC-Translate-' + v + '-macOS-arm64.dmg')] })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([
+    { ...mac('1.0.0'), prerelease: true }, { ...mac('2.0.0'), draft: true },
+    { ...mac('3.0.0'), tag_name: 'windows-latest' }, mac('0.6.0'),
+  ]))
+  assert.deepEqual(await checkMacUpdate('0.5.0'), {
+    kind: 'available', version: '0.6.0',
+    downloadUrl: 'https://github.com/fcpig/abc-translate/releases/download/v0.6.0/ABC-Translate-0.6.0-macOS-arm64.dmg',
+  })
+  assert.deepEqual(await checkMacUpdate('0.6.0'), { kind: 'latest' })
+  fetch.mock.mockImplementation(async () => Response.json([]))
+  assert.deepEqual(await checkMacUpdate('0.5.0'), { kind: 'unavailable' })
 })
