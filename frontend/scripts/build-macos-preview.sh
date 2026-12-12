@@ -40,8 +40,9 @@ tar -xf "$ffmpeg_archive" -C "$work_dir"
   install -m 755 ffmpeg "$sidecars/ffmpeg-$target"
 )
 
-cargo build --locked --release --target "$target" -p llama-helper
-install -m 755 "$target_dir/$target/release/llama-helper" "$sidecars/llama-helper-$target"
+# Keep the helper outside the app output directory. Tauri replaces existing sidecars.
+cargo build --locked --release --target "$target" --target-dir "$work_dir/helper" -p llama-helper
+install -m 755 "$work_dir/helper/$target/release/llama-helper" "$sidecars/llama-helper-$target"
 
 # Both Rust bindings link to the same versioned ONNX Runtime in this build.
 sherpa_version=1.13.4
