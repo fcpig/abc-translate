@@ -38,3 +38,11 @@ test('does not report unavailable release assets as up to date', async (t) => {
   fetch.mock.mockImplementation(async () => new Response(null, { status: 403 }))
   await assert.rejects(checkWindowsUpdate('0.2.2'), /403/)
 })
+
+test('reports connection failures and timeouts separately from release errors', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Failed to fetch') })
+  assert.deepEqual(await checkWindowsUpdate('0.2.2'), { kind: 'networkError' })
+
+  fetch.mock.mockImplementation(async () => { throw new DOMException('Timed out', 'TimeoutError') })
+  assert.deepEqual(await checkWindowsUpdate('0.2.2'), { kind: 'networkError' })
+})

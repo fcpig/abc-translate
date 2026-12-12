@@ -16,10 +16,12 @@ function openLinkInBrowser(event: MouseEvent<HTMLAnchorElement>) {
 
 export function AboutSection() {
   const t = useMessages()
+  const [isMac, setIsMac] = useState(false)
   const [currentVersion, setCurrentVersion] = useState<string>()
   const [update, setUpdate] = useState<WindowsUpdate | { kind: 'checking' | 'error' }>()
 
   useEffect(() => {
+    setIsMac(navigator.userAgent.includes('Macintosh'))
     void getVersion().then(setCurrentVersion).catch(() => {})
   }, [])
 
@@ -39,51 +41,42 @@ export function AboutSection() {
     latest: t.setAboutUpToDate,
     available: update?.kind === 'available' ? t.setAboutNewVersion.replace('{version}', update.version) : '',
     unavailable: t.setAboutReleaseUnavailable,
+    networkError: t.setAboutNetworkError,
     error: t.setAboutCheckFailed,
   }
 
   return (
-    <section className="space-y-5 text-sm">
-      <div className="space-y-2">
-        <h2 className="font-semibold">ABC Translate</h2>
+    <section className="max-w-2xl space-y-8 text-base leading-relaxed">
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold">ABC Translate</h2>
         <p>{t.setAboutPurpose}</p>
-        <a
-          className="underline"
-          href={SOURCE_REPOSITORY_URL}
-          target="_blank"
-          rel="noreferrer"
-          onClick={openLinkInBrowser}
-        >
-          {t.setAboutSourceCode}
-        </a>
       </div>
-      <section className="space-y-2 border-t pt-4">
-        <h3 className="font-semibold">{t.setAboutWindowsUpdates}</h3>
+      <section className="space-y-4 border-t pt-6">
+        <h3 className="font-semibold">{isMac ? 'macOS · Apple Silicon' : t.setAboutWindowsUpdates}</h3>
         <p className="text-muted-foreground">
           {t.setAboutVersion} <span className="tabular-nums">{currentVersion ?? '—'}</span>
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
+        <div className="flex flex-wrap items-center gap-3">
+          {!isMac && <Button
             type="button"
-            size="sm"
             variant="outline"
             onClick={checkForUpdates}
             disabled={update?.kind === 'checking'}
           >
             {t.setAboutCheckUpdate}
-          </Button>
-          <Button asChild size="sm" variant={update?.kind === 'available' ? 'default' : 'ghost'}>
+          </Button>}
+          {(isMac || update?.kind === 'available' || update?.kind === 'networkError' || update?.kind === 'error' || update?.kind === 'unavailable') && <Button asChild>
             <a
-              href={update?.kind === 'available' ? update.downloadUrl : WINDOWS_RELEASE_URL}
+              href={isMac ? SOURCE_REPOSITORY_URL + '/releases' : WINDOWS_RELEASE_URL}
               target="_blank"
               rel="noreferrer"
               onClick={openLinkInBrowser}
             >
-              {update?.kind === 'available' ? t.setAboutDownload : t.setAboutReleasePage}
+              {t.setAboutReleasePage}
             </a>
-          </Button>
+          </Button>}
         </div>
-        <p role="status" className="text-muted-foreground">{update && status[update.kind]}</p>
+        {update && <p role="status" className="text-muted-foreground">{status[update.kind]}</p>}
       </section>
     </section>
   )

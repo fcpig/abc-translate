@@ -12,6 +12,7 @@ export type WindowsUpdate =
   | { kind: 'latest' }
   | { kind: 'available'; version: string; downloadUrl: string }
   | { kind: 'unavailable' }
+  | { kind: 'networkError' }
 
 function compareVersionCore(left: string, right: string): number {
   const [leftMajor, leftMinor, leftPatch] = left.split('.').map(Number)
@@ -23,11 +24,16 @@ export async function checkWindowsUpdate(currentVersion: string): Promise<Window
   const current = /^(\d+\.\d+\.\d+)(-[\w.-]+)?(?:\+[\w.-]+)?$/.exec(currentVersion)
   if (!current) throw new Error('Invalid app version')
 
-  const response = await fetch(RELEASE_API_URL, {
-    headers: { Accept: 'application/vnd.github+json' },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10_000),
-  })
+  let response: Response
+  try {
+    response = await fetch(RELEASE_API_URL, {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    })
+  } catch {
+    return { kind: 'networkError' }
+  }
   if (response.status === 404) return { kind: 'unavailable' }
   if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}`)
 

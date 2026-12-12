@@ -27,6 +27,7 @@ export interface SettingsMessages {
   setAboutChecking: string
   setAboutUpToDate: string
   setAboutCheckFailed: string
+  setAboutNetworkError: string
   setAboutNewVersion: string
   setAboutDownload: string
   setAboutWindowsUpdates: string
@@ -207,8 +208,9 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutLegal: "Legal",
     setAboutChecking: "Checking…",
     setAboutUpToDate: "You're on the latest version",
-    setAboutCheckFailed: "Could not check GitHub for updates. Try again later.",
-    setAboutNewVersion: "New version v{version} available",
+    setAboutCheckFailed: "The update check returned an error. Please check the download page manually.",
+    setAboutNetworkError: "Network access is restricted. Please check the download page manually.",
+    setAboutNewVersion: "Version v{version} is available. Open the download page to install it manually.",
     setAboutDownload: "Download latest",
     setAboutWindowsUpdates: "Windows updates",
     setAboutReleasePage: "GitHub download page",
@@ -372,8 +374,9 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutLegal: "法律条款",
     setAboutChecking: "检查中…",
     setAboutUpToDate: "已是最新版本",
-    setAboutCheckFailed: "无法通过 GitHub 检查更新，请稍后重试。",
-    setAboutNewVersion: "发现新版本 v{version}",
+    setAboutCheckFailed: "检查更新返回错误，请手动进入页面核验。",
+    setAboutNetworkError: "网络受限，请手动进入页面核验。",
+    setAboutNewVersion: "发现新版本 v{version}，请打开下载页手动下载安装。",
     setAboutDownload: "下载最新版",
     setAboutWindowsUpdates: "Windows 更新",
     setAboutReleasePage: "打开 GitHub 下载页",
@@ -537,8 +540,9 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutLegal: "法律條款",
     setAboutChecking: "檢查中…",
     setAboutUpToDate: "已是最新版本",
-    setAboutCheckFailed: "無法透過 GitHub 檢查更新，請稍後再試。",
-    setAboutNewVersion: "發現新版本 v{version}",
+    setAboutCheckFailed: "檢查更新返回錯誤，請手動進入頁面核驗。",
+    setAboutNetworkError: "網路受限，請手動進入頁面核驗。",
+    setAboutNewVersion: "發現新版本 v{version}，請開啟下載頁面手動安裝。",
     setAboutDownload: "下載最新版",
     setAboutWindowsUpdates: "Windows 更新",
     setAboutReleasePage: "開啟 GitHub 下載頁面",
@@ -702,8 +706,9 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutLegal: "법적 고지",
     setAboutChecking: "확인 중…",
     setAboutUpToDate: "최신 버전입니다",
-    setAboutCheckFailed: "GitHub에서 업데이트를 확인할 수 없습니다. 나중에 다시 시도하세요.",
-    setAboutNewVersion: "새 버전 v{version} 사용 가능",
+    setAboutCheckFailed: "업데이트 확인 중 오류가 반환되었습니다. 다운로드 페이지에서 직접 확인하세요.",
+    setAboutNetworkError: "네트워크가 제한되어 있습니다. 다운로드 페이지에서 직접 확인하세요.",
+    setAboutNewVersion: "새 버전 v{version}을 사용할 수 있습니다. 다운로드 페이지에서 직접 설치하세요.",
     setAboutDownload: "최신 버전 다운로드",
     setAboutWindowsUpdates: "Windows 업데이트",
     setAboutReleasePage: "GitHub 다운로드 페이지 열기",
@@ -867,8 +872,9 @@ export const SETTINGS_MESSAGES: Record<Language, SettingsMessages> = {
     setAboutLegal: "法的情報",
     setAboutChecking: "確認中…",
     setAboutUpToDate: "最新バージョンです",
-    setAboutCheckFailed: "GitHub で更新を確認できませんでした。しばらくしてから再試行してください。",
-    setAboutNewVersion: "新しいバージョン v{version} があります",
+    setAboutCheckFailed: "更新の確認でエラーが返されました。ダウンロードページで直接確認してください。",
+    setAboutNetworkError: "ネットワークが制限されています。ダウンロードページで直接確認してください。",
+    setAboutNewVersion: "新しいバージョン v{version} があります。ダウンロードページから手動でインストールしてください。",
     setAboutDownload: "最新版をダウンロード",
     setAboutWindowsUpdates: "Windows の更新",
     setAboutReleasePage: "GitHub のダウンロードページを開く",

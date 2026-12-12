@@ -1,0 +1,90 @@
+name: Build macOS ARM64 preview
+
+on:
+  push:
+    branches: ["macos-preview/**"]
+  workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish the verified DMG as a GitHub prerelease
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Read and validate version
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p 'require("./frontend/src-tauri/tauri.conf.json").version')
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and verify the preview DMG
+        shell: bash
+        run: |
+          xcodebuild -version
+          rustc --version
+          export LIBCLANG_PATH="$(dirname "$(xcrun --find clang)")/../lib"
+          bash frontend/scripts/build-macos-preview.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abc-translate-macos-arm64-preview
+          path: target/macos-preview/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: abc-translate-macos-arm64-preview
+          path: preview
+      - name: Publish the macOS prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          cd preview
+          sha256sum --check SHA256SUMS.txt
+          cat > "$RUNNER_TEMP/macos-preview-notes.md" <<EOF
+          这是适用于 Apple Silicon（ARM64）、macOS 15.5 或更新版本的未公证体验版。
+
+          打开 DMG，将 ABC Translate 拖到「应用程序」。初次打开如果系统提示无法验证开发者，请参阅 [Apple 的打开应用说明](https://support.apple.com/zh-cn/102445)。
+
+          欢迎测试麦克风与系统声音双路录音、本地转写和翻译、字幕、保存及回放。反馈时请附 Mac 芯片、macOS 版本、音频设备和复现步骤。
+
+          [对应源码和构建脚本]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA) · [本次 CI]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          附件包含 DMG、SHA-256 和随包 FFmpeg 的对应源码。
+          EOF
+          gh release create "v$APP_VERSION-macos-arm64-preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --target "$GITHUB_SHA" --title "ABC Translate $APP_VERSION macOS ARM64 体验版" \
+            --prerelease --latest=false --notes-file "$RUNNER_TEMP/macos-preview-notes.md" \
+            ./*.dmg ./SHA256SUMS.txt ./ffmpeg-*.tar.xz
