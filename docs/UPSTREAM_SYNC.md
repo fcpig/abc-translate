@@ -14,11 +14,22 @@
 | 会议总结 | 主流程使用本地 GGUF，界面默认选择 Unsloth 量化的 Qwen3.5-4B `Q4_K_M`，模型可选安装，保留其他已注册的本地模型。对话、结果展示和导出继续使用上游历史记录的入口。模型、提示词及停止条件见 `model_download.rs`、`summary/local.rs` 和 `summaryModelStore.ts`。 |
 | 安装引导与模型管理 | 打开应用后，缺少默认识别或翻译模型就提示下载。只请求缺失文件，按实际模型显示总量，两项全缺约 1.48 GB。可稍后处理，或去设置导入。应用复用现有模型目录、下载进度和镜像回退。重复导入当前模型文件夹会复用现有文件，新的文件夹先验证再替换。 |
 | 录音与历史 | 保留上游的录音、屏幕悬浮字幕、暂停恢复、导入、重转录、合并、历史搜索和导出。分支调整过默认录音目录、模型 ID、录音页待机布局、音量监测、音频测试入口及导出菜单。早期分支的 30 天自动清理已移除，保留 `20261210000000_recording_access.sql` 的原字节用于既有数据库迁移兼容。不要删除或重写已发布迁移。 |
-| 构建与分发 | Windows 10/11 x64 使用 GitHub Actions 生成 NSIS 安装包。发布页链接确切的源码提交。设置「关于」从分支的 GitHub Release 检查 Windows 更新。上游包含 macOS 平台代码，当前官方发行仍仅 Windows，因此保留源代码并只发布 Windows。沿用 AGPL-3.0 和原项目署名。 |
+| 录音 AAC 编码 | 本分支在 `audio/encode.rs` 和 `audio/incremental_saver.rs` 的录音分片及最终合并中显式使用 `-aac_coder fast`。Windows 的 FFmpeg 9.1 默认编码模式曾对实际录音停滞，导致保存卡在 90%；同一录音改用 fast 后合并及解码成功。输出仍为 AAC/MP4，但音质可能略有差异。同步上游录音编码逻辑或升级 FFmpeg 时保留该设置，或先复现并验证上游替代修复；需复测完整录音保存及恢复。 |
+| 构建与分发 | Windows 10/11 x64 使用 GitHub Actions 生成 NSIS 安装包，设置「关于」从分支的 GitHub Release 检查 Windows 更新。分支为上游已有的 macOS 平台代码增加独立的 ARM64 体验版构建。两种安装包的发布页均链接对应的源码提交。沿用 AGPL-3.0 和原项目署名。 |
 
 ## 发布 Windows 安装包
 
 把通过验证的提交推送到 GitHub 后，运行 **Actions → Build Windows (nsis) → Run workflow**，选择 `release`。GitHub 的 Windows runner 准备原生 DLL、编译 `llama-helper` 和 Tauri、打包 NSIS，并上传到 [Windows Release](https://github.com/fcpig/abc-translate/releases/tag/windows-latest)。`dev` 写入单独的预发布。安装包保持轻量，权重由应用下载到模型目录。公开发布前核对安装包实际对应的提交，以及下载、启动、录音和本地转写。
+
+## 构建 macOS ARM64 体验版
+
+工作流合入默认分支后，在 **Actions → Build macOS ARM64 preview → Run workflow** 选择要构建的分支。默认上传 DMG、校验值和 FFmpeg 源码到 Actions Artifacts。勾选 `publish_preview` 时，校验成功后会创建独立的 GitHub 预发布，供体验者下载。安装包使用 ad-hoc 签名，面向 Apple Silicon 和 macOS 15.5 或更新版本。
+
+0.6.0 体验版的专用分支 `macos-preview/0.6.0` 在推送后自动构建，通过校验后仅上传 Actions 构建产物，不自动发布。
+
+同步上游时复核 [macOS workflow](../.github/workflows/build-macos.yml)、[构建脚本](../frontend/scripts/build-macos-preview.sh) 和 [Tauri 平台配置](../frontend/src-tauri/tauri.macos.conf.json)。构建脚本编译 FFmpeg 和 `llama-helper`，让 Sherpa 和 OPUS-MT 使用随包携带的同一份 ONNX Runtime，再对整个应用签名。升级 Sherpa/ORT 时重新核对归档哈希、动态库文件名、ORT API 版本和最低系统版本，并复测本地转写、OPUS-MT 与录音保存。
+
+CI 校验安装包结构、签名、推理库加载和 FFmpeg AAC 编解码。麦克风、系统声音、字幕和完整会议流程由体验者在真机验证。体验版更新从 GitHub 预发布手动下载。
 
 ## 同步上游
 

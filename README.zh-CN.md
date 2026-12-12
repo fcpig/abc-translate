@@ -16,7 +16,7 @@
 
 **官网（下载 / 定价 / 常见问题）：[voxmin.top](https://voxmin.top)**
 
-**[English](README.en.md) | 中文 | [한국어](README.ko.md) | [日本語](README.ja.md)**
+> 本页保留上游项目的历史说明。ABC Translate 的当前使用说明请参阅 [README.md](README.md)；其他语言版本请参阅 [VoxMinutes 上游仓库](https://github.com/Longt-audio/voxminutes)。
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%C2%B7%20macOS%20soon-lightgrey)]()

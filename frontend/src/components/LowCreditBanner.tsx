@@ -24,7 +24,7 @@ const MUTE_KEY = 'vox:lowCreditBanner.muted'
  *  - 文案复用用户中心同款 accLowBalance，点击跳用户中心。
  *  - 关闭 X：本次会话不再显示；「不再提示」：确认后写 localStorage 持久化禁用，
  *    余额回升到阈值以上（用户充值）时自动解除禁用，下次低于阈值仍会提醒。
- *  - 与 UpdateBanner 一样在正常文档流中，同时存在时上下堆叠不重叠。 */
+ *  - 在正常文档流中，同时存在时上下堆叠不重叠。 */
 export function LowCreditBanner() {
   const t = useMessages()
   const router = useRouter()

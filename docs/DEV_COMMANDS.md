@@ -1,102 +1,34 @@
-# VoxMinutes 开发常用命令
+# ABC Translate 开发常用命令
 
-> 所有命令默认在项目根目录 `D:\AI_CODING\realtime_transcription\voxminutes` 下执行（Git Bash 或 PowerShell 均可，除非特别说明）。
+以下命令从仓库根目录开始。Windows 本地构建所需的工具链和 sidecar 见 [Windows 构建说明](../WINDOWS_BUILD.md)；发布步骤见[分支差异与同步指南](UPSTREAM_SYNC.md)。
 
-## 日常运行（改代码后重启应用）
-
-### 改了前端 UI（frontend/src 下的 .tsx/.ts/.css）
-
-⚠️ **必须先重新构建前端，再启动**。`tauri dev` 加载的是静态导出 `frontend/out/`，不是 Next.js 热更新，只重启应用看不到 UI 改动。
-
-```bash
-cd frontend
-pnpm build          # 重新生成 out/（约 1-2 分钟）
-pnpm tauri:dev      # 启动应用
-```
-
-### 只改了 Rust 后端（frontend/src-tauri/src）
-
-```bash
-cd frontend
-pnpm tauri:dev
-```
-
-如果应用已在 `tauri dev` 模式下运行，保存 Rust 文件后它会**自动重编译并重启**，无需手动操作。
-
-### 快速验证 Rust 能否编译（不启动应用）
-
-```bash
-cargo check --workspace        # 项目根目录执行
-```
-
-## 首次环境准备（新机器只需一次）
-
-```bash
-# 1. 前端依赖（注意必须加 --ignore-workspace，根目录有 pnpm-workspace.yaml）
-cd frontend
-pnpm install --ignore-workspace
-
-# 2. 下载 ASR 模型（SenseVoice + X-ASR，约 1.5GB，到 models/）
-cd ..
-powershell -File download-models.ps1        # Windows
-# bash download-models.sh                   # Linux/macOS
-
-# 3. 前端静态构建
-cd frontend
-pnpm build
-
-# 4. 启动
-pnpm tauri:dev
-```
-
-## 会议总结：本地模型（llama-helper）
-
-会议总结的"本地模型"方式由 `llama-helper`（llama.cpp sidecar）提供。编译它需要 libclang（llama-cpp-sys-2 的 bindgen）：
-
-- 本仓库采用免安装方案：官方 LLVM Windows 安装包用 7-Zip 解压到 `.tooling/llvm/`（已被 .gitignore 忽略，勿提交）。
-- 手动编译：
+## 安装与开发
 
 ```powershell
-$env:LIBCLANG_PATH = "D:\AI_CODING\realtime_transcription\voxminutes\.tooling\llvm\bin"
-cargo build -p llama-helper --release   # 项目根目录
-```
-
-- `frontend/build-gpu.bat` 已内置自动探测（未设置 `LIBCLANG_PATH` 且 `.tooling\llvm` 存在时自动使用）。
-- 构建产物需复制为 `frontend/src-tauri/binaries/llama-helper-x86_64-pc-windows-msvc.exe`（已注册 `externalBin`，开发和打包都从这里解析；`build-gpu.bat` 会自动复制）。
-- 总结用 GGUF 模型在应用内「设置 → 模型下载」中获取（Qwen2.5-3B / Qwen3-4B-2507 / Gemma-3-4B-it，均 Q4_K_M，2~2.5GB），不随仓库分发。
-- llama-helper 同时承载 Hy-MT2 翻译引擎推理（`translation/llm.rs` 经共享 `llama_sidecar` 调用）；其 generate 协议支持可选 `repeat_penalty` / `frequency_penalty`（Hy-MT2 使用 1.15 / 0.05）。
-
-## 备用启动命令
-
-偶发情况下 `pnpm tauri:dev` 的 pnpm.ps1 包装器在后台/某些终端里会崩溃，可绕过：
-
-```bash
 cd frontend
-PATH="$PWD/node_modules/.bin:$PATH" node scripts/tauri-auto.js dev
+pnpm install --ignore-workspace
+pnpm tauri:dev
 ```
 
-## 打包发布
+`tauri:dev` 使用 `http://localhost:3118` 上的 Next.js 开发服务器；修改前端通常可热更新，不需要事先运行 `pnpm build`。Rust 代码修改后由 Tauri 开发进程重新编译。首次运行前仍需准备 Tauri 所需的原生依赖和 sidecar。
 
-```bash
-cd frontend
-pnpm tauri:build
+端口被占用时，先在 PowerShell 中使用 `Get-NetTCPConnection -LocalPort 3118` 查找对应进程，确认用途后再处理；不要直接结束所有 Node 进程。
+
+## 检查与构建
+
+```powershell
+# frontend 目录：前端单元测试和静态构建
+pnpm test:unit
+pnpm build
+
+# 仓库根目录：Rust 工作区检查
+cargo check --workspace
 ```
 
-## 日志位置
+本地打包和 CI 发布分别见 [Windows 构建说明](../WINDOWS_BUILD.md) 和 [发布指南](UPSTREAM_SYNC.md#发布-windows-安装包)。仓库根目录是 Cargo workspace，因此构建产物在根目录的 `target/` 下。
 
-| 日志 | 路径 |
-|------|------|
-| 应用运行日志（Rust + 前端转发） | `logs/app_*.log`（项目根目录，保留最近 30 个） |
-| tauri dev 控制台输出 | 启动时的终端 |
-| 录音文件 | `C:\Users\<用户名>\recordings\` |
-| SQLite 数据库 | `%APPDATA%\com.voxminutes.app\meeting_minutes.sqlite` |
+## 模型和数据
 
-## 常用排障
+缺少默认转写或翻译模型时，可通过应用的首次启动提示或设置页面下载或导入；会议总结模型按需安装。根目录的 `download-models.ps1` 和 `download-models.sh` 是额外的 ASR 模型下载脚本，会下载不止默认模型，并非启动应用的必需步骤。
 
-| 症状 | 处理 |
-|------|------|
-| UI 改动没生效 | 忘了 `pnpm build`，重新构建后再启动 |
-| 端口 3118 被占用 | `start-dev-server.ps1` 会自动清理；不行就手动 `taskkill //F //IM node.exe` |
-| crates 下载慢/失败 | 已配置 USTC 镜像（`.cargo/config.toml`），删 `~/.cargo/registry` 重试 |
-| GitHub 模型下载失败 | 应用内/脚本会自动回退 gh-proxy.com 镜像 |
-| 录音存不进历史 | 看 `logs/app_*.log` 里 `api_save_transcript` 相关报错 |
+Windows 默认数据库和模型位于 `%APPDATA%\com.abctranslate.app`，默认录音位于 `%LOCALAPPDATA%\com.abctranslate.app\recordings`；用户可更改模型或录音路径。兼容旧设置的模型路径规则见[分支差异说明](UPSTREAM_SYNC.md)。

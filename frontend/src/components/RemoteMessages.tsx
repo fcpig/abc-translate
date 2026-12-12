@@ -30,7 +30,7 @@ function typeLabel(type: string, t: ReturnType<typeof useMessages>): string {
 
 /** 底部推送条：只显示网关推送的「底部短信息」（channel=footer），无任何内置默认文案——
  *  未联网 / 网关无推送时渲染空占位（保持 footer justify-between 布局不抖动，版本号常驻右侧）。
- *  启动公告文档已并入欢迎弹窗 WelcomeDialog；更新提醒由顶部 UpdateBanner 承担。 */
+ *  启动公告文档已并入欢迎弹窗 WelcomeDialog。 */
 export function RemoteMessages() {
   const t = useMessages()
   const lang = useLanguageStore((s) => s.language)
@@ -88,7 +88,7 @@ export function RemoteMessages() {
         <span className="font-medium">{item.title}</span>
         {item.body && <span> · {item.body}</span>}
         {item.url && (
-          // 同 UpdateBanner：`<a target="_blank">` 在 Tauri 里会被静默取消，改走系统打开
+          // `<a target="_blank">` 在 Tauri 里会被静默取消，改走系统打开
           <button
             type="button"
             className="ml-1 underline underline-offset-2 hover:text-foreground"

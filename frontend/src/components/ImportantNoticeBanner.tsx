@@ -7,7 +7,7 @@ import { useMessages } from '@/i18n/useMessages'
 import { useLanguageStore } from '@/stores/languageStore'
 import { pickLangSegment } from '@/lib/langSegment'
 
-/** 轮询间隔（毫秒）：与 UpdateBanner 同一节奏。 */
+/** 轮询间隔（毫秒）。 */
 const POLL_INTERVAL_MS = 60_000
 
 /** localStorage 键：已关闭通知的指纹（updated_at 优先，否则文本哈希）。

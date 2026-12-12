@@ -14,4 +14,6 @@ ABC Translate 是基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes) 
 
 应用使用自己的数据目录，历史录音由用户管理。模型权重按各自许可证从发布方下载。
 
+macOS 体验版发布后可在 [GitHub Releases](https://github.com/fcpig/abc-translate/releases) 找到，适用于 Apple Silicon 和 macOS 15.5 或更新版本。安装方式和验证状态见对应预发布说明。
+
 开发构建参阅 [Windows 构建说明](WINDOWS_BUILD.md)。发布和同步上游参阅 [分支差异与同步指南](docs/UPSTREAM_SYNC.md)。

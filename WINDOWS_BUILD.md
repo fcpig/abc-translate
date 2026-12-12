@@ -1,6 +1,10 @@
-# Windows 打包与代码签名（2026-09-30）
+# Windows 打包与代码签名
 
-> 本文解决两件事：**怎么打出 Windows 安装包**、**签名到底能不能消除 SmartScreen 警告**。
+> 当前项目的发布步骤以[分支差异与同步指南](docs/UPSTREAM_SYNC.md#发布-windows-安装包)和 [Windows 工作流](.github/workflows/build-windows.yml)为准。下文保留早期 VoxMinutes 构建及签名调研作为历史资料，其中的仓库、版本、命令和时效性结论不应直接用于当前发布。
+
+当前项目在 GitHub 的 **Actions → Build Windows (nsis) → Run workflow** 中选择 `release` 发布 Windows 安装包，`dev` 为独立的测试包。本地构建需要 Windows、MSVC、Rust、LLVM/libclang、Node.js 和 pnpm，并须准备 Tauri 的 FFmpeg 和 llama-helper sidecar。当前 CI 使用 Node 22 和 pnpm 11；前端依赖从 `frontend/` 使用 `pnpm install --ignore-workspace` 安装。构建产物位于仓库根目录的 `target/` 下。sidecar 准备脚本和 CI 使用的 FFmpeg 来源不同，复现正式发布时应以工作流为准。
+
+## 以下为历史资料
 
 ---
 
