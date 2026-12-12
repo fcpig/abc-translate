@@ -275,33 +275,6 @@ export async function apiSaveRecordingTitle(recordingId: string, title: string):
   return invoke('api_save_recording_title', { recordingId, title, authToken: null })
 }
 
-/** 保存一次录音的转录结果（停止录音后调用）。start_ms/end_ms 单位为毫秒。 */
-export async function apiSaveTranscript(
-  recordingTitle: string,
-  segments: Array<{
-    id: string
-    text: string
-    timestamp?: string
-    start_ms?: number
-    end_ms?: number
-    duration?: number
-    speaker?: string
-    source?: string
-    translation?: string
-  }>,
-  folderPath?: string | null,
-  saveState?: { status?: 'completed' | 'recoverable' | 'error'; audioPath?: string | null }
-): Promise<{ status: string; message: string; recording_id: string }> {
-  return invoke('api_save_transcript', {
-    recordingTitle,
-    segments,
-    folderPath: folderPath ?? null,
-    authToken: null,
-    saveStatus: saveState?.status ?? null,
-    audioPath: saveState?.audioPath ?? null,
-  })
-}
-
 export async function apiSearchTranscripts(query: string): Promise<{ results: SearchTranscriptResult[] }> {
   return invoke('api_search_transcripts', { query })
 }
@@ -765,6 +738,7 @@ export function onOrphanRecordingsRecovered(
 }
 
 export interface RecordingStoppedPayload {
+  recording_id?: string | null
   message: string
   folder_path?: string
   meeting_name?: string

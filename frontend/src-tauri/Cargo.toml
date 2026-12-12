@@ -1,6 +1,6 @@
 [package]
 name = "abc-translate"
-version = "0.6.0"
+version = "1.0.0"
 description = "Local bilingual meeting transcription and translation"
 authors = ["VoxMinutes Contributors"]
 license = "AGPL-3.0"

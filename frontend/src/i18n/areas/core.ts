@@ -18,6 +18,7 @@ export interface CoreMessages {
   floatingBall: string
   floatingBallShow: string
   floatingBallHide: string
+  floatingBallHiddenHint: string
   languageLabel: string
   comCancel: string
   comConfirm: string
@@ -139,6 +140,7 @@ export const CORE_MESSAGES: Record<Language, CoreMessages> = {
     floatingBall: 'Ball',
     floatingBallShow: 'Show floating ball',
     floatingBallHide: 'Hide floating ball',
+    floatingBallHiddenHint: 'Need the floating ball? Click the button to show it.',
     languageLabel: 'Language',
     comCancel: 'Cancel',
     comConfirm: 'Confirm',
@@ -241,6 +243,7 @@ export const CORE_MESSAGES: Record<Language, CoreMessages> = {
     floatingBall: '悬浮球',
     floatingBallShow: '显示悬浮球',
     floatingBallHide: '隐藏悬浮球',
+    floatingBallHiddenHint: '需要悬浮球？点击右侧按钮开启',
     languageLabel: '语言',
     comCancel: '取消',
     comConfirm: '确认',
@@ -343,6 +346,7 @@ export const CORE_MESSAGES: Record<Language, CoreMessages> = {
     floatingBall: '懸浮球',
     floatingBallShow: '顯示懸浮球',
     floatingBallHide: '隱藏懸浮球',
+    floatingBallHiddenHint: '需要懸浮球？點擊右側按鈕開啟',
     languageLabel: '語言',
     comCancel: '取消',
     comConfirm: '確認',
@@ -445,6 +449,7 @@ export const CORE_MESSAGES: Record<Language, CoreMessages> = {
     floatingBall: '플로팅 볼',
     floatingBallShow: '플로팅 볼 표시',
     floatingBallHide: '플로팅 볼 숨기기',
+    floatingBallHiddenHint: '플로팅 볼이 필요하신가요? 오른쪽 버튼을 눌러 표시하세요.',
     languageLabel: '언어',
     comCancel: '취소',
     comConfirm: '확인',
@@ -547,6 +552,7 @@ export const CORE_MESSAGES: Record<Language, CoreMessages> = {
     floatingBall: 'フローティングボール',
     floatingBallShow: 'フローティングボールを表示',
     floatingBallHide: 'フローティングボールを隠す',
+    floatingBallHiddenHint: 'フローティングボールが必要ですか？右のボタンから表示できます',
     languageLabel: '言語',
     comCancel: 'キャンセル',
     comConfirm: '確認',

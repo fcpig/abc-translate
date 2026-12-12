@@ -53,7 +53,7 @@ pub struct RecordingManager {
     consumer_gone_callback: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
     /// 停止流时在 cleanup() 之前抢出的有效录音时长（cleanup 会把 recording_start 清空，
     /// 之后 save_recording_only 再读 get_active_recording_duration 只能得到 None）
-    last_stopped_duration: Option<f64>,
+    last_stopped_duration: Arc<std::sync::OnceLock<f64>>,
 }
 
 // SAFETY: RecordingManager contains types that we've marked as Send
@@ -78,7 +78,7 @@ impl RecordingManager {
             follow_system: false,
             transcription_feed: None,
             consumer_gone_callback: None,
-            last_stopped_duration: None,
+            last_stopped_duration: Arc::default(),
         }
     }
 
@@ -423,7 +423,9 @@ impl RecordingManager {
         // CRITICAL: Full cleanup to release all Arc references and resources
         // This ensures microphone is released even if Drop is delayed
         // cleanup() 会清空 recording_start，先把有效时长抢出来留给 save_recording_only
-        self.last_stopped_duration = self.state.get_active_recording_duration();
+        if let Some(duration) = self.state.get_active_recording_duration() {
+            let _ = self.last_stopped_duration.set(duration);
+        }
         self.state.cleanup();
 
         info!("✅ Recording streams stopped with immediate flush completed");
@@ -436,10 +438,7 @@ impl RecordingManager {
         app: &tauri::AppHandle<R>,
     ) -> Result<RecordingSaveOutcome> {
         debug!("Saving recording with transcript chunks");
-        let recording_duration = self
-            .last_stopped_duration
-            .take()
-            .or_else(|| self.state.get_active_recording_duration());
+        let recording_duration = self.get_duration_for_save();
         info!(
             "Recording duration from state: {}",
             recording_duration.map_or_else(|| "None".to_string(), |d| format!("{:.1}s", d))
@@ -672,7 +671,7 @@ impl RecordingManager {
     /// 停止清理后保存/写库共用的有效时长：优先取 stop 时抢出的值，
     /// 不消费 last_stopped_duration，保证 save_recording_only 与历史库拿到同一数值。
     pub fn get_duration_for_save(&self) -> Option<f64> {
-        self.last_stopped_duration
+        self.last_stopped_duration.get().copied()
             .or_else(|| self.state.get_active_recording_duration())
     }
 
@@ -724,6 +723,17 @@ impl RecordingManager {
     }
 
     /// Add a structured transcript segment to be saved later
+    pub(super) fn transcript_clock(&self) -> impl Fn() -> f64 + Send + Sync + 'static {
+        let state = self.state.clone();
+        let stopped = self.last_stopped_duration.clone();
+        move || state.get_active_recording_duration()
+            .or_else(|| stopped.get().copied()).unwrap_or_default()
+    }
+
+    pub(super) fn transcript_sink(&self) -> impl Fn(super::recording_saver::TranscriptSegment) + Send + Sync + 'static {
+        self.recording_saver.transcript_sink()
+    }
+
     pub fn add_transcript_segment(&self, segment: super::recording_saver::TranscriptSegment) {
         self.recording_saver.add_transcript_segment(segment);
     }

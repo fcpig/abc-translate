@@ -1,4 +1,4 @@
-name: Build macOS ARM64 preview
+name: Build macOS ARM64
 
 on:
   push:
@@ -37,10 +37,10 @@ jobs:
         id: version
         shell: bash
         run: |
-          version=$(node -p 'require("./frontend/src-tauri/tauri.conf.json").version')
+          version=$(node scripts/check-version.mjs)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Build and verify the preview DMG
+      - name: Build and verify the DMG
         shell: bash
         run: |
           xcodebuild -version

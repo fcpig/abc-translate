@@ -74,8 +74,6 @@ use std::sync::Arc;
 use tauri::{AppHandle, Runtime};
 use tokio::sync::RwLock;
 
-static RECORDING_FLAG: AtomicBool = AtomicBool::new(false);
-
 /// Receive log messages from the frontend webview and forward them to the
 /// unified Rust logger. This makes browser-side errors/info available in the
 /// single application log file for post-mortem debugging.
@@ -187,7 +185,6 @@ async fn start_recording<R: Runtime>(
 
     match recording_result {
         Ok(_) => {
-            RECORDING_FLAG.store(true, Ordering::SeqCst);
             tray::update_tray_menu(&app);
 
             log_info!("Recording started successfully");
@@ -249,13 +246,12 @@ async fn stop_recording<R: Runtime>(app: AppHandle<R>, args: RecordingArgs) -> R
         Ok(_) => {
             // 重复调用守卫（2026-10-16，A4）：若这次调用只是「另一路停止正在进行」时的
             // 幂等返回（STOP_IN_PROGRESS 仍为 true），不落收尾标志 —— 由真正执行停止
-            // 流程的那一路负责 RECORDING_FLAG / 托盘 / 字幕清理；否则关窗兜底会在
+            // 流程的那一路负责 托盘 / 字幕清理；否则关窗兜底会在
             // 第一路 stop 还没跑完时就看到标志落地而提前退出。
             if audio::recording_commands::is_stop_in_progress() {
                 log_info!("stop_recording 与另一路停止流程并行：由执行中的那一路负责收尾标志");
                 return Ok(());
             }
-            RECORDING_FLAG.store(false, Ordering::SeqCst);
             tray::update_tray_menu(&app);
             subtitle_overlay::clear_subtitle_segments_internal();
 
@@ -305,7 +301,6 @@ async fn stop_recording<R: Runtime>(app: AppHandle<R>, args: RecordingArgs) -> R
         }
         Err(e) => {
             log_error!("Failed to stop audio recording: {}", e);
-            RECORDING_FLAG.store(false, Ordering::SeqCst);
             tray::update_tray_menu(&app);
             Err(format!("Failed to stop recording: {}", e))
         }
@@ -1350,18 +1345,17 @@ pub fn run() {
             // 关窗兜底（2026-10-16，A4 / P1-③ 第 3 项）：10-13 事故里用户在「停止录音
             // 进行中」直接关窗，旧实现无条件 exit(0)，音频合并与历史写库都没跑 →
             // 整场录音从历史列表消失。现在录音中（含停止流程进行中）关窗会先触发
-            // 优雅停止、等保存收尾（最长 180s）再退出；**再次点关闭 = 立即强退**（保命口）。
+            // 优雅停止、等保存收尾（最长 180s）再退出。
             if let Some(main_window) = _app.get_webview_window("main") {
                 let app_handle = _app.handle().clone();
                 main_window.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         static GRACEFUL_EXIT_PENDING: AtomicBool = AtomicBool::new(false);
                         if GRACEFUL_EXIT_PENDING.load(Ordering::SeqCst) {
-                            log::warn!("再次收到主窗口关闭请求 —— 强制 exit(0)");
-                            app_handle.exit(0);
+                            api.prevent_close();
                             return;
                         }
-                        if !RECORDING_FLAG.load(Ordering::SeqCst) {
+                        if !audio::recording_commands::recording_or_saving() {
                             log::info!("Main window close requested — exiting application");
                             app_handle.exit(0);
                             return;
@@ -1370,7 +1364,7 @@ pub fn run() {
                         api.prevent_close();
                         GRACEFUL_EXIT_PENDING.store(true, Ordering::SeqCst);
                         log::warn!(
-                            "录音进行中收到关窗请求：先触发停止并等待保存收尾（最长 180s；再次点关闭可强制退出）"
+                            "录音进行中收到关窗请求：先触发停止并等待保存收尾（最长 180s）"
                         );
                         let app_for_exit = app_handle.clone();
                         tauri::async_runtime::spawn(async move {
@@ -1421,24 +1415,24 @@ pub fn run() {
                                     }
                                 }
                             }
-                            while RECORDING_FLAG.load(Ordering::SeqCst)
+                            while audio::recording_commands::recording_or_saving()
                                 && tokio::time::Instant::now() < deadline
                             {
                                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                             }
-                            if RECORDING_FLAG.load(Ordering::SeqCst) {
+                            if audio::recording_commands::recording_or_saving() {
                                 // 另一个调用方正在停止时没有本任务的 JoinHandle；仍先取消其音频
                                 // writer，并给共有停止路径一个有界清理窗口，不能立刻放任后台工作。
                                 audio::recording_commands::cancel_audio_writer_during_stop();
                                 let cleanup_deadline = tokio::time::Instant::now()
                                     + std::time::Duration::from_secs(10);
-                                while RECORDING_FLAG.load(Ordering::SeqCst)
+                                while audio::recording_commands::recording_or_saving()
                                     && tokio::time::Instant::now() < cleanup_deadline
                                 {
                                     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                                 }
                             }
-                            if RECORDING_FLAG.load(Ordering::SeqCst) {
+                            if audio::recording_commands::recording_or_saving() {
                                 log::warn!("关窗兜底：取消并等待清理后仍未收尾，强制退出；保留下次孤儿恢复材料");
                             } else {
                                 log::info!("主窗口优雅退出：保存收尾完成，exit(0)");
@@ -1733,7 +1727,6 @@ pub fn run() {
             api::api_get_recording_metadata,
             api::api_get_recording_segments,
             api::api_save_recording_title,
-            api::api_save_transcript,
             api::api_search_transcripts,
             api::api_get_transcript_config,
             api::api_save_transcript_config,

@@ -548,6 +548,9 @@ pub async fn encode_single_audio_with(
         OsStr::new("pipe:0"),
         OsStr::new("-c:a"),
         OsStr::new("aac"),
+        // FFmpeg's default twoloop coder can stall on real recorded PCM (notably 9.1 on Windows).
+        OsStr::new("-aac_coder"),
+        OsStr::new("fast"),
         OsStr::new("-b:a"),
         OsStr::new("192k"),
         OsStr::new("-profile:a"),
@@ -617,6 +620,9 @@ async fn encode_wav_audio_with_inner(
         wav_arg.as_os_str(),
         OsStr::new("-c:a"),
         OsStr::new("aac"),
+        // Keep checkpoint encoding consistent with final recording encoding.
+        OsStr::new("-aac_coder"),
+        OsStr::new("fast"),
         OsStr::new("-b:a"),
         OsStr::new("192k"),
         OsStr::new("-profile:a"),

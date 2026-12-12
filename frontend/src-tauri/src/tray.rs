@@ -50,7 +50,16 @@ fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
             }
         }
         "check_updates" => check_updates_handler(app),
-        "quit" => app.exit(0),
+        "quit" => {
+            // close() triggers the same graceful shutdown as the window close button.
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(e) = window.close() {
+                    log::error!("Cannot request graceful exit: {e}");
+                }
+            } else if !crate::audio::recording_commands::recording_or_saving() {
+                app.exit(0);
+            }
+        }
         _ => {}
     }
 }
@@ -78,9 +87,9 @@ fn toggle_recording_handler<R: Runtime>(app: &AppHandle<R>) {
             let save_path = data_dir.join(format!("recording-{}.wav", timestamp));
 
             // Call Rust stop_recording command (like pause/resume pattern)
-            let stop_result = crate::audio::recording_commands::stop_recording(
+            let stop_result = crate::stop_recording(
                 app_clone.clone(),
-                crate::audio::recording_commands::RecordingArgs {
+                crate::RecordingArgs {
                     save_path: save_path.to_string_lossy().to_string(),
                 },
             )
@@ -177,9 +186,9 @@ fn stop_recording_handler<R: Runtime>(app: &AppHandle<R>) {
         let save_path = data_dir.join(format!("recording-{}.wav", timestamp));
 
         // Call Rust stop_recording command (like pause/resume pattern)
-        let stop_result = crate::audio::recording_commands::stop_recording(
+        let stop_result = crate::stop_recording(
             app_clone.clone(),
-            crate::audio::recording_commands::RecordingArgs {
+            crate::RecordingArgs {
                 save_path: save_path.to_string_lossy().to_string(),
             },
         )

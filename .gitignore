@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+/.gitignored-pnpm-store*/
 .pnp/
 .pnp.*
 

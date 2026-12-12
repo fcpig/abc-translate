@@ -1,6 +1,6 @@
 # ABC Translate
 
-ABC Translate 是基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes) 的独立分支，面向 Windows 普通办公电脑，聚焦本地会议转写、双语字幕和录音。
+ABC Translate 是基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes) 的独立分支，支持 Windows 和 Apple Silicon Mac，聚焦本地会议转写、双语字幕和录音。
 
 专为SpaceBridge全球青年太空创新黑客松打造，助力跨国会议。
 
@@ -8,12 +8,18 @@ ABC Translate 是基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes) 
 
 ## 下载和使用
 
-1. 从 [GitHub Releases](https://github.com/fcpig/abc-translate/releases/tag/windows-latest) 下载并安装 Windows 10/11 x64 版。
-2. 首次启动时，如果缺少本地模型，在弹窗中点击「一键下载缺失模型」。中英转写使用 sherpa-onnx 官方 X-ASR 960ms INT8，翻译使用腾讯官方 Hy-MT3-1.8B Q4_K_M。首次下载合计约 1.48 GB。已有文件可在「设置 → 模型」导入或直接复用。
-3. 在录音页选择麦克风和要录制的系统声音，点击开始录音。录音与转写保存在「历史记录」，可从那里重转录、搜索或导出。会议总结模型按需安装。
+| 平台 | 安装方式 |
+| --- | --- |
+| Windows 10/11 x64 | 在 [Windows 下载页](https://github.com/fcpig/abc-translate/releases/latest) 下载 `x64-setup.exe` 并运行。 |
+| macOS 15.5 及以上，Apple Silicon | 打开 [Mac 下载页](https://github.com/fcpig/abc-translate/releases/latest)，下载 DMG，将应用拖入「应用程序」。此版本尚未经 Apple 公证，校验和权限说明见发布页。 |
 
-应用使用自己的数据目录，历史录音由用户管理。模型权重按各自许可证从发布方下载。
+从 1.0.0 起，两个平台使用同一版本号，分别提供安装包。可在「设置 → 关于 → 检查更新」查看当前平台的新版本。
 
-macOS 体验版发布后可在 [GitHub Releases](https://github.com/fcpig/abc-translate/releases) 找到，适用于 Apple Silicon 和 macOS 15.5 或更新版本。安装方式和验证状态见对应预发布说明。
+录音时清空屏幕只影响当前显示。停止后可在历史记录中查看完整转写。从历史记录中删除条目会保留本地音频和转写文件。如需清理磁盘，请另外删除对应的录音文件夹。
+
+1. 首次启动时，按提示下载缺失的模型，或在「设置 → 模型」[手动导入已有文件](README.zh-CN.md#手动安装默认模型)。默认使用 X-ASR 960ms INT8 中英转写和 Hy-MT3-1.8B Q4_K_M 翻译，两者合计约 1.48 GB。会议总结模型按需安装。
+2. 按系统提示授予录音权限。建议先试录一小段，在「历史记录」里回放，确认能听到麦克风和系统声音。历史记录也支持重转录、搜索和导出。
+
+在「历史记录」中单独删除一条记录会移除数据库里的条目，录音目录中的音频和转写文件仍会保留。模型权重按各自许可证从发布方下载。
 
 开发构建参阅 [Windows 构建说明](WINDOWS_BUILD.md)。发布和同步上游参阅 [分支差异与同步指南](docs/UPSTREAM_SYNC.md)。

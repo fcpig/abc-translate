@@ -15,7 +15,6 @@ import {
   onMicMuteChanged,
   onDefaultDeviceChanged,
   onWaitingForAudioDevice,
-  apiSaveTranscript,
   apiSaveTranscriptConfig,
   sherpaOnnxLoadModel,
   getRecordingState,
@@ -53,31 +52,6 @@ export interface RecordingStartError {
   detail: string
 }
 
-// CJK（含日文假名、韩文音节）前后不加空格
-const CJK_RE = /[\u2e80-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/
-const PUNCT_RE = /[\p{P}\p{S}]/u
-
-/** 同段落内相邻转写单元的智能拼接：空白/CJK/标点相邻直接连，否则补空格 */
-function joinParagraphText(parts: string[]): string {
-  let out = ''
-  for (const raw of parts) {
-    const part = raw.trim()
-    if (!part) continue
-    if (!out) {
-      out = part
-      continue
-    }
-    const tail = out[out.length - 1]
-    const head = part[0]
-    if (/\s/.test(tail) || /\s/.test(head) || CJK_RE.test(tail) || CJK_RE.test(head) || PUNCT_RE.test(head)) {
-      out += part
-    } else {
-      out += ' ' + part
-    }
-  }
-  return out
-}
-
 export function useRecorder() {
   const router = useRouter()
   const {
@@ -110,8 +84,6 @@ export function useRecorder() {
   const unlisteners = useRef<UnlistenFn[]>([])
   const startingRef = useRef(false)
   const stopFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // 录音开始的墙钟时刻：流式段落合并落库时作为 start_ms 的基准（0 = 未知）
-  const recordingStartRef = useRef(0)
   // 停止收尾进度在全局 AppState，切页后返回仍与后端生命周期一致。
 
   const clearStopFallback = useCallback(() => {
@@ -125,7 +97,6 @@ export function useRecorder() {
     let disposed = false
     const registerEvents = async () => {
       const u1 = await onRecordingStarted((payload) => {
-        recordingStartRef.current = Date.now()
         setAsrLanguage(payload.language || 'auto')
         markRecordingStart()
         recordDiagEvent('recording_started')
@@ -137,7 +108,7 @@ export function useRecorder() {
         ipcSetMicMute(muted).catch(() => {})
       })
 
-      const u2 = await onRecordingStopped(async (payload) => {
+      const u2 = await onRecordingStopped((payload) => {
         clearStopFallback()
         markRecordingStop()
         recordDiagEvent('recording_stopped')
@@ -147,105 +118,18 @@ export function useRecorder() {
         setProcessing(false)
         if (payload.folder_path) setMeetingFolderPath(payload.folder_path)
 
-        // 自动保存转录结果到历史记录
-        const state = useAppStore.getState()
-        const finals = state.transcripts.filter((t) => !t.is_partial && t.text.trim().length > 0)
-        if (finals.length > 0) {
-          const title = payload.meeting_name || state.meetingName || generateRecordingTitle(tRef.current.recDefaultTitle)
-          try {
-            // 定稿译文（Rust 在 emit recording-stopped 前已排空翻译队列，此刻 store 已齐）
-            const translations = state.translations
-            // 段落落库时间基准：录音开始墙钟；缺失时退化为最早的段落到达时刻
-            const paraStarts = state.paragraphStarts
-            const paraEnds = state.paragraphEnds
-            const paraStartValues = Object.values(paraStarts)
-            const baseMs =
-              recordingStartRef.current > 0
-                ? recordingStartRef.current
-                : paraStartValues.length > 0
-                  ? Math.min(...paraStartValues)
-                  : 0
-
-            // paragraph_id 为空的段逐条原样存；连续相同 paragraph_id 的单元合并为一条
-            type SegmentRecord = {
-              id: string
-              text: string
-              timestamp?: string
-              start_ms?: number
-              end_ms?: number
-              duration?: number
-              speaker?: string
-              source?: string
-              translation?: string
-            }
-            const segments: SegmentRecord[] = []
-            let i = 0
-            while (i < finals.length) {
-              const seg = finals[i]
-              if (seg.paragraph_id == null) {
-                segments.push({
-                  id: seg.id,
-                  text: seg.text,
-                  timestamp: seg.timestamp,
-                  start_ms: Math.round(seg.audio_start_time * 1000),
-                  end_ms: Math.round(seg.audio_end_time * 1000),
-                  duration: Math.round(seg.duration * 1000),
-                  source: seg.source,
-                  translation: translations.get(seg.sequence_id) || undefined,
-                })
-                i++
-                continue
-              }
-              const pid = seg.paragraph_id
-              const group: typeof finals = []
-              while (i < finals.length && finals[i].paragraph_id === pid) {
-                group.push(finals[i])
-                i++
-              }
-              const startMs = paraStarts[pid] != null ? Math.round(paraStarts[pid] - baseMs) : undefined
-              const endMs =
-                paraEnds[pid] != null && startMs != null
-                  ? Math.max(startMs, Math.round(paraEnds[pid] - baseMs))
-                  : startMs
-              // 译文与原文同样的方式拼接（组内各单元译文按序智能连接）
-              const groupTranslation = joinParagraphText(
-                group.map((g) => translations.get(g.sequence_id)).filter((t): t is string => !!t)
-              )
-              segments.push({
-                id: group[0].id,
-                text: joinParagraphText(group.map((g) => g.text)),
-                timestamp: group[0].timestamp,
-                start_ms: startMs,
-                end_ms: endMs,
-                duration: startMs != null && endMs != null ? endMs - startMs : undefined,
-                source: group[0].source,
-                translation: groupTranslation || undefined,
-              })
-            }
-
-            const result = await apiSaveTranscript(
-              title,
-              segments,
-              payload.folder_path || state.meetingFolderPath || undefined,
-              {
-                status: payload.status === 'recoverable' || payload.status === 'error' ? payload.status : 'completed',
-                audioPath: payload.audio_path ?? null,
-              }
-            )
-            if (result.recording_id) {
-              setLatestRecordingId(result.recording_id)
-              if (payload.status === 'recoverable') {
-                toast.warning(tRef.current.recAudioRecoverable, { duration: 10000 })
-              } else if (payload.status === 'error') {
-                toast.error(tRef.current.recAudioSaveError, { duration: 10000 })
-              } else {
-                toast.success(tRef.current.recSavedToHistory)
-              }
-            }
-          } catch (e) {
-            console.error('保存转录记录失败:', e)
-            toast.error(tRef.current.recSaveFailed, { description: e instanceof Error ? e.message : String(e) })
-          }
+        // 清屏仅影响展示。历史以 Rust 已提交的录音为准。
+        if (!payload.recording_id) {
+          toast.error(tRef.current.recSaveFailed, { description: payload.error ?? undefined })
+          return
+        }
+        setLatestRecordingId(payload.recording_id)
+        if (payload.status === 'recoverable') {
+          toast.warning(tRef.current.recAudioRecoverable, { duration: 10000 })
+        } else if (payload.status === 'completed') {
+          toast.success(tRef.current.recSavedToHistory)
+        } else {
+          toast.error(tRef.current.recAudioSaveError, { duration: 10000 })
         }
         setTimeout(() => router.push('/history'), 400)
       })

@@ -638,6 +638,9 @@ async fn concat_and_encode_checkpoints(
         OsString::from(&concat_arg),
         os("-c:a"),
         os("aac"),
+        // Avoid the default twoloop coder stalling on some recorded PCM in FFmpeg 9.1.
+        os("-aac_coder"),
+        os("fast"),
         os("-b:a"),
         os("192k"),
         os("-ar"),
@@ -1401,8 +1404,14 @@ mod tests {
         let program = find_existing_ffmpeg_path().expect("测试需要本机 FFmpeg");
         let (_temp, folder) = folder("valid mixed ordered recovery");
         let checkpoints = folder.join(".checkpoints");
-        let first = vec![0.1f32; 24000];
-        let second = vec![0.65f32; 24000];
+        // AAC 编码会改变直流电平和单个采样点。用可区分的音调验证分片顺序。
+        let tone = |hz: f32| {
+            (0..24000)
+                .map(|i| 0.25 * (std::f32::consts::TAU * hz * i as f32 / 48000.0).sin())
+                .collect::<Vec<_>>()
+        };
+        let first = tone(440.0);
+        let second = tone(880.0);
         let wav0 = checkpoints.join("audio_chunk_000.recovery.wav");
         let wav1 = checkpoints.join("audio_chunk_001.recovery.wav");
         write_wav_recovery(&wav0, &first, 48000).await.unwrap();
@@ -1428,10 +1437,26 @@ mod tests {
         assert!((status.estimated_duration_seconds - 1.0).abs() < 0.2);
         let decoded = crate::audio::decoder::decode_audio_file(&folder.join("audio.mp4")).unwrap();
         assert!(decoded.samples.len() >= 48000);
-        let early = decoded.samples[12000];
-        let late = decoded.samples[decoded.samples.len() - 12000];
-        assert!((early - 0.1).abs() < 0.12, "首分片顺序错误: {early}");
-        assert!((late - 0.65).abs() < 0.15, "尾分片缺失或顺序错误: {late}");
+        assert_eq!(decoded.sample_rate, 48000);
+        // 取各分片中间 200 ms，避开拼接边界和编码器延迟。正交投影对相位偏移不敏感。
+        let amplitude = |center: usize, hz: f32| {
+            let window = &decoded.samples[center - 4800..center + 4800];
+            let (mut sin, mut cos) = (0.0_f32, 0.0_f32);
+            for (i, sample) in window.iter().enumerate() {
+                let phase = std::f32::consts::TAU * hz * i as f32 / 48000.0;
+                sin += sample * phase.sin();
+                cos += sample * phase.cos();
+            }
+            2.0 * sin.hypot(cos) / window.len() as f32
+        };
+        for (center, expected, other) in [(12000, 440.0, 880.0), (36000, 880.0, 440.0)] {
+            let signal = amplitude(center, expected);
+            let leakage = amplitude(center, other);
+            assert!(
+                signal > 0.15 && leakage < 0.03,
+                "采样位置 {center} 的分片缺失或顺序错误：{expected} Hz={signal}, {other} Hz={leakage}"
+            );
+        }
         assert!(
             wav0.is_file() && wav1.is_file(),
             "恢复成功也不能在这里删输入"

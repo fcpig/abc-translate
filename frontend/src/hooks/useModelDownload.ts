@@ -86,7 +86,7 @@ export function useModelDownload() {
   const cancelDownload = useCallback(
     (modelId: string) => {
       cancelModelDownload(modelId)
-        .catch(() => {})
+        .catch((e) => toast.error(String(e)))
         .finally(() => refresh())
     },
     [refresh]

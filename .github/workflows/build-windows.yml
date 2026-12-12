@@ -91,6 +91,9 @@ jobs:
           # 本机开发用的是 Node 26 + pnpm 11，这里对齐大版本。
           node-version: '22'
 
+      - name: Check shared release version
+        run: node scripts/check-version.mjs
+
       - uses: pnpm/action-setup@v4
         with:
           # ⚠️ 必须跟本机开发用的 pnpm 大版本一致（本机 11.x）。

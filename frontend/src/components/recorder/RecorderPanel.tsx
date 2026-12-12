@@ -150,6 +150,15 @@ export function RecorderControls() {
   const setTranslateTargetLang = useAppStore((s) => s.setTranslateTargetLang)
   const setTranslationEngine = useAppStore((s) => s.setTranslationEngine)
 
+  const [hintDismissed, setHintDismissed] = useState(false)
+  useEffect(() => {
+    apiGetSettings().then((st) => setHintDismissed(!!st[MIC_HINT_DISMISSED_KEY])).catch(() => {})
+  }, [])
+  const dismissMicHint = () => {
+    setHintDismissed(true)
+    apiSaveSetting(MIC_HINT_DISMISSED_KEY, 'true').catch(() => {})
+  }
+
   const [startError, setStartError] = useState<RecordingStartError>()
   const [subtitleVisible, setSubtitleVisible] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -437,6 +446,14 @@ export function RecorderControls() {
 
   return (
     <div className="flex flex-col gap-3 shrink-0">
+      {!isRecording && isProcessing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 px-5" role="status" aria-live="polite">
+          <div className="flex max-w-sm items-center gap-3 rounded-xl bg-primary px-6 py-5 text-primary-foreground shadow-xl">
+            <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
+            <div><p className="font-semibold">{t.recPreparing}</p><p className="mt-1 text-sm">{t.recPreparingWait}</p></div>
+          </div>
+        </div>
+      )}
       {/* 主按钮 */}
       {isRecording ? (
         <Button size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={stopRecording} disabled={isProcessing}>
@@ -508,6 +525,13 @@ export function RecorderControls() {
             {isMicMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             {isMicMuted ? t.recMuted : t.recMute}
           </Button>
+
+          {isMicMuted && !hintDismissed && (
+            <div className="w-[160px] rounded-md border border-primary/30 bg-primary/10 p-2 text-xs leading-relaxed text-foreground" role="status">
+              <button type="button" onClick={handleToggleMicMute} className="text-left underline underline-offset-2 hover:text-primary">{t.recMicMutedHint}</button>
+              <button type="button" onClick={dismissMicHint} className="mt-2 block font-medium text-primary hover:underline">{t.recMicMutedHintDismiss}</button>
+            </div>
+          )}
 
           {/* 录音中热切换识别模型（仅流式模型可切；非流式录音中禁用并提示） */}
           <div className="flex flex-col gap-1">
@@ -833,20 +857,6 @@ export function RecorderInfo() {
   const isMicMuted = useAppStore((s) => s.isMicMuted)
   const setMicMuted = useAppStore((s) => s.setMicMuted)
   const t = useMessages()
-  // 静音提示可被用户永久关掉（设置项 recorder.micHintDismissed）
-  const [hintDismissed, setHintDismissed] = useState(false)
-
-  useEffect(() => {
-    apiGetSettings()
-      .then((st) => setHintDismissed(!!st[MIC_HINT_DISMISSED_KEY]))
-      .catch(() => {})
-  }, [])
-
-  const dismissMicHint = () => {
-    setHintDismissed(true)
-    apiSaveSetting(MIC_HINT_DISMISSED_KEY, 'true').catch(() => {})
-  }
-
   useAudioLevel()
   const silence = useSilenceWarning()
 
@@ -878,33 +888,6 @@ export function RecorderInfo() {
           muted={isMicMuted}
         />
       </div>
-      {/* 麦克风默认静音时，在能量条与频谱之间的空位给出可点击的提示。
-          用 -webkit-box + line-clamp 两行截断（Tailwind 3.4 的 line-clamp-2 也等价），
-          完整文案挂在 title 上，窗口很窄时也能看到全文。 */}
-      {isMicMuted && !hintDismissed && (
-        <div className="flex min-w-0 flex-1 basis-40 max-w-[420px] items-center gap-2">
-          <button
-            type="button"
-            onClick={handleUnmuteMic}
-            title={t.recMicMutedHint}
-            className="min-w-0 flex-1 overflow-hidden text-left text-[10px] leading-[1.15] text-muted-foreground/70 hover:text-muted-foreground hover:underline [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical]"
-          >
-            {t.recMicMutedHint}
-          </button>
-          {/* 「不再显示」用**明确的文字**而不是小 ✕（2026-10-01 改）：
-              上一版是 10px 半透明的 ✕，用户实际使用中**完全没注意到**，
-              反馈「让你加的关闭功能也没有」。文字按钮一眼可见，不会再被漏掉。
-              点击后写入设置 recorder.micHintDismissed，永久不再显示。 */}
-          <button
-            type="button"
-            onClick={dismissMicHint}
-            title={t.recMicMutedHintDismiss}
-            className="shrink-0 whitespace-nowrap rounded border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            {t.recMicMutedHintDismiss}
-          </button>
-        </div>
-      )}
       {/* 能量条：ml-auto 整体靠右与计时/指示灯拉开间距；flex-1 加宽、max-w 限宽、min-w 防窄窗口溢出 */}
       <div className="ml-auto flex-1 min-w-[100px] max-w-[380px] h-full rounded-md border bg-muted/40 px-1.5 py-0.5">
         <AudioSpectrumBars />

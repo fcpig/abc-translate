@@ -16,6 +16,7 @@ export interface RecorderMessages {
   /** 录音错误 toast（{error} 占位，2026-10-16） */
   recRecordingError: string
   recPreparing: string
+  recPreparingWait: string
   recStart: string
   recResume: string
   recPause: string
@@ -292,6 +293,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recOrphanRecovered: 'Recovered {n} interrupted recording(s) — you can find them in History.',
     recRecordingError: 'Recording error: {error}',
     recPreparing: 'Preparing…',
+    recPreparingWait: 'Preparing the recording. This may take a few seconds.',
     recStart: 'Start Recording',
     recResume: 'Resume',
     recPause: 'Pause',
@@ -471,6 +473,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recOrphanRecovered: '已恢复 {n} 条中断的录音，可在历史记录中查看。',
     recRecordingError: '录音出现错误：{error}',
     recPreparing: '准备中…',
+    recPreparingWait: '正在准备录音，请稍等几秒。',
     recStart: '开始录音',
     recResume: '继续',
     recPause: '暂停',
@@ -650,6 +653,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recOrphanRecovered: '已恢復 {n} 條中斷的錄音，可在歷史記錄中檢視。',
     recRecordingError: '錄音出現錯誤：{error}',
     recPreparing: '準備中…',
+    recPreparingWait: '正在準備錄音，請稍候幾秒。',
     recStart: '開始錄音',
     recResume: '繼續',
     recPause: '暫停',
@@ -828,6 +832,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recOrphanRecovered: '중단된 녹음 {n}건을 복구했습니다. 기록에서 확인할 수 있습니다.',
     recRecordingError: '녹음 오류: {error}',
     recPreparing: '준비 중…',
+    recPreparingWait: '녹음을 준비하고 있습니다. 잠시만 기다려 주세요.',
     recStart: '녹음 시작',
     recResume: '계속',
     recPause: '일시 정지',
@@ -1007,6 +1012,7 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recOrphanRecovered: '中断された録音を{n}件復元しました。履歴で確認できます。',
     recRecordingError: '録音エラー: {error}',
     recPreparing: '準備中…',
+    recPreparingWait: '録音を準備しています。しばらくお待ちください。',
     recStart: '録音開始',
     recResume: '再開',
     recPause: '一時停止',

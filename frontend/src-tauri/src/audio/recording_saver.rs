@@ -33,7 +33,7 @@ pub(crate) static TRANSCRIPT_WRITE_COUNT: std::sync::atomic::AtomicUsize =
 /// 停止录音时 `shutdown()`（先停后台写，再做带译文的最终写，避免旧快照覆盖新文件），
 /// 若整个 saver 被丢弃则 sender 随之析构，线程自然退出。
 struct TranscriptIncrementalWriter {
-    tx: Option<std::sync::mpsc::Sender<()>>,
+    tx: Option<Arc<std::sync::mpsc::Sender<()>>>,
     handle: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -64,12 +64,13 @@ impl TranscriptIncrementalWriter {
             })
             .ok();
         Self {
-            tx: Some(tx),
+            tx: Some(Arc::new(tx)),
             handle,
         }
     }
 
     /// 标记「有变更待写」。非阻塞、不碰磁盘；后台线程会合并写。
+    #[cfg(test)]
     fn mark_dirty(&self) {
         if let Some(tx) = &self.tx {
             // send 到无界通道且消费端只做 try_recv 排空，不会阻塞、
@@ -162,6 +163,8 @@ pub struct TranscriptSegment {
     pub display_time: String,  // Formatted time for display like "[02:15]"
     pub confidence: f32,
     pub sequence_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paragraph_id: Option<u64>,
     /// 段落最终译文（录音停止、最终写盘时由翻译模块回填；增量写期间为空串）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub translation: String,
@@ -291,53 +294,29 @@ impl RecordingSaver {
         }
     }
 
-    /// Add or update a structured transcript segment (upserts based on sequence_id)
-    /// Also saves incrementally to disk
-    pub fn add_transcript_segment(&self, segment: TranscriptSegment) {
-        if let Ok(mut segments) = self.transcript_segments.lock() {
-            // Check if segment with same sequence_id exists (update it)
-            if let Some(existing) = segments
-                .iter_mut()
-                .find(|s| s.sequence_id == segment.sequence_id)
-            {
-                *existing = segment.clone();
-                info!(
-                    "Updated transcript segment {} (seq: {}) - total segments: {}",
-                    segment.id,
-                    segment.sequence_id,
-                    segments.len()
-                );
+    // The listener must outlive removal of the manager during stop, but must
+    // never keep the writer channel open while shutdown joins its thread.
+    pub(super) fn transcript_sink(&self) -> impl Fn(TranscriptSegment) + Send + Sync + 'static {
+        let buffer = self.transcript_segments.clone();
+        let writer = self.transcript_writer.as_ref().and_then(|w| w.tx.as_ref()).map(Arc::downgrade);
+        move |segment| {
+            let mut segments = buffer.lock().unwrap();
+            if let Some(old) = segments.iter_mut().find(|s| s.sequence_id == segment.sequence_id) {
+                *old = segment;
             } else {
-                // New segment, add it
-                segments.push(segment.clone());
-                info!(
-                    "Added new transcript segment {} (seq: {}) - total segments: {}",
-                    segment.id,
-                    segment.sequence_id,
-                    segments.len()
-                );
+                segments.push(segment);
             }
-        } else {
-            error!(
-                "Failed to lock transcript segments for adding segment {}",
-                segment.id
-            );
-        }
-
-        // 增量落盘：只标记「脏」，真正的全量快照由后台线程合并写（见
-        // TRANSCRIPT_WRITE_COALESCE_MS 的说明）。这里不再做任何磁盘 I/O——
-        // 原来在事件监听器里同步全量重写，会把转写管线与 RECORDING_MANAGER 锁一起拖住。
-        if let Some(writer) = &self.transcript_writer {
-            writer.mark_dirty();
-        } else if let Some(folder) = &self.meeting_folder {
-            // 兜底：会议目录已就绪但写线程没起来（理论上不会发生），保持旧行为。
-            if let Err(e) = self.write_transcripts_json(folder) {
-                warn!("Failed to write incremental transcript update: {}", e);
+            drop(segments);
+            if let Some(tx) = writer.as_ref().and_then(|w| w.upgrade()) {
+                let _ = tx.send(());
             }
         }
     }
 
-    /// Legacy method for backward compatibility - converts text to basic segment
+    pub fn add_transcript_segment(&self, segment: TranscriptSegment) {
+        self.transcript_sink()(segment);
+    }
+
     pub fn add_transcript_chunk(&self, text: String) {
         let segment = TranscriptSegment {
             id: format!("seg_{}", chrono::Utc::now().timestamp_millis()),
@@ -348,6 +327,7 @@ impl RecordingSaver {
             display_time: "[00:00]".to_string(),
             confidence: 1.0,
             sequence_id: 0,
+            paragraph_id: None,
             translation: String::new(),
         };
         self.add_transcript_segment(segment);
@@ -561,7 +541,7 @@ impl RecordingSaver {
             status: "recording".to_string(),
         };
 
-        // Write initial metadata.json
+        std::fs::write(meeting_folder.join(".history-pending"), b"")?;
         self.write_metadata(&meeting_folder, &metadata)?;
 
         self.meeting_folder = Some(meeting_folder.clone());
@@ -914,6 +894,27 @@ impl Drop for RecordingSaver {
 mod transcript_writer_tests {
     use super::*;
 
+    #[test]
+    fn tail_reaches_detached_saver_and_merges_after_translation() {
+        let saver = RecordingSaver::new();
+        let sink = saver.transcript_sink();
+        let mut first = seg(1, "Hello");
+        first.translation = "你好".into();
+        first.paragraph_id = Some(1);
+        sink(first);
+        let detached = Box::new(saver);
+        let mut tail = seg(2, "world");
+        tail.paragraph_id = Some(1);
+        tail.translation = "世界".into();
+        sink(tail);
+        let snapshot = detached.get_transcript_segments();
+        assert_eq!(snapshot.len(), 2);
+        let paragraphs = crate::audio::recording_commands::history_paragraphs(&snapshot);
+        assert_eq!(paragraphs.len(), 1);
+        assert_eq!(paragraphs[0].text, "Hello world");
+        assert_eq!(paragraphs[0].translation, "你好世界");
+    }
+
     fn seg(seq: u64, text: &str) -> TranscriptSegment {
         TranscriptSegment {
             id: format!("seg_{}", seq),
@@ -924,6 +925,7 @@ mod transcript_writer_tests {
             display_time: "[00:00]".to_string(),
             confidence: 1.0,
             sequence_id: seq,
+            paragraph_id: None,
             translation: String::new(),
         }
     }
@@ -1088,6 +1090,7 @@ mod audio_writer_tests {
             display_time: "[00:00]".to_string(),
             confidence: 0.9,
             sequence_id: 42,
+            paragraph_id: None,
             translation: "saved translation".to_string(),
         });
         sender.send(chunk(0.1, 0)).await.unwrap();

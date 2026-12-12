@@ -18,11 +18,38 @@ impl RecordingsRepository {
             .await
     }
 
-    /// 按录音文件夹路径找历史行（2026-09-24）。
-    ///
-    /// 用途：一次录音会有**两个写入方**（Rust 停止时写原始段落、前端随后写按段落合并的版本），
-    /// 必须落在**同一行**上，否则历史列表会出现两条同名记录。
-    /// 前端 `api_save_transcript` 也改用它：先按 folder_path 复用，找不到才新建。
+    // Called inside the same transaction as the transcript insert. Recovery
+    // may complete audio, but must preserve edited titles and existing text.
+    pub async fn prepare_history(
+        tx: &mut sqlx::SqliteConnection,
+        folder: &str,
+        title: &str,
+        duration: Option<i64>,
+        audio: Option<&str>,
+        status: &str,
+    ) -> Result<String, sqlx::Error> {
+        if let Some(id) = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM recordings WHERE folder_path = ? ORDER BY created_at DESC LIMIT 1"
+        ).bind(folder).fetch_optional(&mut *tx).await? {
+            if status == "completed" {
+                Self::update_recording_save_state(tx, &id, duration, audio, status).await?;
+            }
+            return Ok(id);
+        }
+        if Self::removed_from_history(&mut *tx, folder).await? {
+            return Err(sqlx::Error::RowNotFound);
+        }
+        Self::create_recording(tx, title, duration, audio, Some("realtime"), None, Some(folder), Some(status)).await
+    }
+
+    pub async fn removed_from_history<'a>(
+        db: impl sqlx::Executor<'a, Database = sqlx::Sqlite>,
+        folder: &str,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM removed_recordings WHERE folder_path = ?)")
+            .bind(folder).fetch_one(db).await
+    }
+
     pub async fn get_by_folder_path(
         pool: &SqlitePool,
         folder_path: &str,
@@ -93,8 +120,8 @@ impl RecordingsRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn update_recording_save_state(
-        pool: &SqlitePool,
+    pub async fn update_recording_save_state<'a>(
+        pool: impl sqlx::Executor<'a, Database = sqlx::Sqlite>,
         id: &str,
         duration_ms: Option<i64>,
         audio_path: Option<&str>,
@@ -116,8 +143,8 @@ impl RecordingsRepository {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub async fn create_recording(
-        pool: &SqlitePool,
+    pub async fn create_recording<'a>(
+        pool: impl sqlx::Executor<'a, Database = sqlx::Sqlite>,
         title: &str,
         duration_ms: Option<i64>,
         audio_path: Option<&str>,

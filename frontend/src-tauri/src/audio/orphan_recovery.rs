@@ -1,7 +1,7 @@
 // 启动时恢复 recording/recoverable/error 录音；只有音频成品、DB 与 metadata 全部验证后才 completed。
 use log::{info, warn};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 #[derive(Debug, Clone)]
 pub struct OrphanRecoveryOutcome {
@@ -15,6 +15,7 @@ pub struct OrphanRecoveryOutcome {
 pub async fn recover_orphan_recordings<R: Runtime>(
     app: AppHandle<R>,
 ) -> Vec<OrphanRecoveryOutcome> {
+    let scan_start = chrono::Utc::now();
     let base = crate::audio::recording_preferences::resolved_recordings_folder(&app).await;
     if !base.exists() {
         return Vec::new();
@@ -33,7 +34,7 @@ pub async fn recover_orphan_recordings<R: Runtime>(
 
     let mut outcomes = Vec::new();
     for folder in dirs {
-        match try_recover_one(&app, &folder).await {
+        match try_recover_one(&app, &folder, scan_start).await {
             Ok(Some(outcome)) => outcomes.push(outcome),
             Ok(None) => {}
             Err(e) => warn!("孤儿录音恢复失败（{}）: {}", folder.display(), e),
@@ -61,6 +62,7 @@ pub async fn recover_orphan_recordings<R: Runtime>(
 async fn try_recover_one<R: Runtime>(
     app: &AppHandle<R>,
     folder: &Path,
+    scan_start: chrono::DateTime<chrono::Utc>,
 ) -> Result<Option<OrphanRecoveryOutcome>, String> {
     let metadata_path = folder.join("metadata.json");
     if !metadata_path.exists() {
@@ -71,13 +73,27 @@ async fn try_recover_one<R: Runtime>(
     let mut meta: serde_json::Value =
         serde_json::from_str(&raw).map_err(|e| format!("解析 metadata.json 失败: {e}"))?;
     let previous_status = meta.get("status").and_then(|s| s.as_str());
-    if !matches!(previous_status, Some("recording" | "recoverable" | "error")) {
+    let chunk_count = count_checkpoint_chunks(&folder.join(".checkpoints"));
+    let pending = folder.join(".history-pending");
+    // Older completed folders without checkpoints may have been removed by the user.
+    let interrupted = matches!(previous_status, Some("recording" | "recoverable" | "error"));
+    if !interrupted && !(previous_status == Some("completed") && (pending.exists() || chunk_count > 0)) {
         return Ok(None);
     }
-
-    let checkpoints_dir = folder.join(".checkpoints");
-    let chunk_count = count_checkpoint_chunks(&checkpoints_dir);
-    if chunk_count == 0 {
+    if meta["created_at"].as_str().and_then(|v| v.parse::<chrono::DateTime<chrono::Utc>>().ok())
+        .is_some_and(|created| created >= scan_start)
+        || super::recording_commands::active_folder(folder) {
+        return Ok(None);
+    }
+    use crate::database::repositories::recording::RecordingsRepository;
+    let state = app.state::<crate::state::AppState>();
+    let pool = state.db_manager.pool();
+    let folder_str = folder.to_string_lossy().to_string();
+    if RecordingsRepository::removed_from_history(pool, &folder_str).await.map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    let segments = load_transcript_segments(folder);
+    if chunk_count == 0 && !folder.join("audio.mp4").is_file() && segments.is_empty() {
         return Ok(None);
     }
     let title = meta
@@ -91,7 +107,6 @@ async fn try_recover_one<R: Runtime>(
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "未命名录音".to_string())
         });
-    let segments = load_transcript_segments(folder);
     let mut duration_secs = meta
         .get("duration_seconds")
         .and_then(|d| d.as_f64())
@@ -126,7 +141,7 @@ async fn try_recover_one<R: Runtime>(
             }
         }
     }
-    if !audio_recovered {
+    if !audio_recovered && chunk_count > 0 {
         match crate::audio::incremental_saver::recover_audio_from_checkpoints_expected(
             folder,
             if duration_secs > 0.0 { Some(duration_secs) } else { None },
@@ -144,13 +159,13 @@ async fn try_recover_one<R: Runtime>(
         }
     }
 
-    let save_status = if audio_recovered { "completed" } else { "recoverable" };
+    let text_only = previous_status == Some("completed") && meta["audio_file"].as_str() == Some("") && chunk_count == 0;
+    let save_status = if audio_recovered || text_only { "completed" } else { "recoverable" };
     let audio_path_string = if audio_recovered {
         Some(audio_path.to_string_lossy().to_string())
     } else {
         None
     };
-    let folder_str = folder.to_string_lossy().to_string();
     let duration_ms = if duration_secs > 0.0 {
         Some((duration_secs * 1000.0).round() as i64)
     } else {
@@ -167,6 +182,10 @@ async fn try_recover_one<R: Runtime>(
     )
     .await?;
 
+    if text_only {
+        let _ = std::fs::remove_file(pending);
+        return Ok(None);
+    }
     if let Some(obj) = meta.as_object_mut() {
         obj.insert("status".to_string(), serde_json::json!(save_status));
         obj.insert("duration_seconds".to_string(), serde_json::json!(duration_secs));
@@ -187,6 +206,7 @@ async fn try_recover_one<R: Runtime>(
     std::fs::rename(&tmp, &metadata_path).map_err(|e| format!("替换 metadata.json 失败: {e}"))?;
 
     if audio_recovered {
+        let _ = std::fs::remove_file(pending);
         if let Err(e) = crate::audio::incremental_saver::cleanup_checkpoints_after_validated_history(folder).await {
             warn!("恢复成品/状态已提交；checkpoint 清理留待下次（不影响恢复事实）：{}", e);
         }

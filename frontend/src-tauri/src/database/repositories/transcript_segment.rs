@@ -55,26 +55,23 @@ impl TranscriptSegmentsRepository {
         Ok(())
     }
 
-    /// 用给定段落**整体替换**某条录音的段落（同事务：先删后插）。
-    ///
-    /// 为什么需要（2026-09-24）：录音停止时写历史库原来只有**前端**一条路径
-    /// （`api_save_transcript` → 裸 INSERT，且每次 `create_recording` 都新建一行）。
-    /// 于是「不在录音页时从托盘停止录音」→ 历史里**完全没有这条记录**
-    /// （audio.mp4 / transcripts.json 都在磁盘上，库里却没有行）。
-    ///
-    /// 现在两个写入方都用这个函数：Rust 在停止时先写原始段落，前端随后用
-    /// 「按段落合并」的版本整体替换。谁后写谁的版本生效，重复调用也不会撞主键、
-    /// 不会留下两份。
-    pub async fn replace_segments(
-        pool: &SqlitePool,
+    pub async fn fill_empty_history(
+        db: &mut sqlx::SqliteConnection,
         recording_id: &str,
         segments: &[TranscriptSegment],
     ) -> Result<(), sqlx::Error> {
-        let mut tx = pool.begin().await?;
-        sqlx::query("DELETE FROM transcript_segments WHERE recording_id = ?")
-            .bind(recording_id)
-            .execute(&mut *tx)
-            .await?;
+        let populated: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM transcript_segments WHERE recording_id = ?)"
+        ).bind(recording_id).fetch_one(&mut *db).await?;
+        if populated { return Ok(()); }
+        Self::write_segments(db, recording_id, segments).await
+    }
+
+    async fn write_segments(
+        tx: &mut sqlx::SqliteConnection,
+        recording_id: &str,
+        segments: &[TranscriptSegment],
+    ) -> Result<(), sqlx::Error> {
         for segment in segments {
             // ⚠️⚠️ 存储 id 必须带 recording_id 命名空间（2026-10-02 真机 bug）
             //
@@ -107,7 +104,6 @@ impl TranscriptSegmentsRepository {
             .execute(&mut *tx)
             .await?;
         }
-        tx.commit().await?;
         Ok(())
     }
 
@@ -202,10 +198,34 @@ mod history_persist_tests {
         }
     }
 
-    /// 2026-09-24：录音停止有两个写入方（Rust 原始段落 → 前端合并版本），
-    /// 必须「同一行 + 整体替换」，否则历史里会出现两条记录或重复段落。
     #[tokio::test]
-    async fn replace_is_idempotent_and_folder_lookup_reuses_row() {
+    async fn recovery_preserves_edits_and_respects_history_removal() {
+        let pool = memory_pool().await;
+        sqlx::raw_sql(include_str!("../../../migrations/20261212000000_removed_recordings.sql"))
+            .execute(&pool).await.unwrap();
+        for text in ["edited", "stale"] {
+            let mut tx = pool.begin().await.unwrap();
+            let id = RecordingsRepository::prepare_history(
+                &mut tx, "folder", text, None, None, "completed"
+            ).await.unwrap();
+            TranscriptSegmentsRepository::fill_empty_history(&mut tx, &id, &[seg("1", text, 0)])
+                .await.unwrap();
+            tx.commit().await.unwrap();
+        }
+        let rows = RecordingsRepository::get_recordings(&pool).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title, "edited");
+        let id = &rows[0].id;
+        let segments = TranscriptSegmentsRepository::get_segments_by_recording(&pool, id).await.unwrap();
+        assert_eq!(segments[0].text, "edited");
+        RecordingsRepository::delete_recording(&pool, id).await.unwrap();
+        assert!(RecordingsRepository::removed_from_history(&pool, "folder").await.unwrap());
+        let mut tx = pool.begin().await.unwrap();
+        assert!(RecordingsRepository::prepare_history(&mut tx, "folder", "stale", None, None, "completed").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn folder_lookup_reuses_row_and_tracks_save_state() {
         let pool = memory_pool().await;
 
         let id = RecordingsRepository::create_recording(
@@ -246,38 +266,5 @@ mod history_persist_tests {
             .await
             .unwrap()
             .is_none());
-
-        // 第一次写 3 段
-        TranscriptSegmentsRepository::replace_segments(
-            &pool,
-            &id,
-            &[seg("seg_1", "a", 0), seg("seg_2", "b", 1000), seg("seg_3", "c", 2000)],
-        )
-        .await
-        .unwrap();
-        assert_eq!(TranscriptSegmentsRepository::get_segments_by_recording(&pool, &id).await.unwrap().len(), 3);
-
-        // 前端随后写「合并版本」（2 段）→ 整体替换，旧的第 3 段必须消失
-        TranscriptSegmentsRepository::replace_segments(
-            &pool,
-            &id,
-            &[seg("seg_1", "a", 0), seg("seg_2", "b", 1000)],
-        )
-        .await
-        .unwrap();
-        assert_eq!(TranscriptSegmentsRepository::get_segments_by_recording(&pool, &id).await.unwrap().len(), 2);
-
-        // 幂等重放（例如前端重试/重复保存）：不能撞主键、不能变 4 段
-        TranscriptSegmentsRepository::replace_segments(
-            &pool,
-            &id,
-            &[seg("seg_1", "a", 0), seg("seg_2", "b", 1000)],
-        )
-        .await
-        .unwrap();
-        let after = TranscriptSegmentsRepository::get_segments_by_recording(&pool, &id).await.unwrap();
-        assert_eq!(after.len(), 2, "重复 replace 不应产生重复段落");
-        assert_eq!(after[0].text, "a");
-        assert_eq!(after[1].text, "b");
     }
 }

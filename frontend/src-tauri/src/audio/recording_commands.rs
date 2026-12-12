@@ -352,7 +352,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     // Check if already recording
     let current_recording_state = IS_RECORDING.load(Ordering::SeqCst);
     info!("🔍 IS_RECORDING state check: {}", current_recording_state);
-    if current_recording_state {
+    if current_recording_state || is_stop_in_progress() {
         return Err("Recording already in progress".to_string());
     }
 
@@ -590,6 +590,8 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     // the manager into the global static.
     let state_for_follower = manager.get_state().clone();
 
+    listen_for_transcripts(&app, &manager);
+
     // Store the manager globally to keep it alive
     {
         let mut global_manager = RECORDING_MANAGER.lock().unwrap();
@@ -614,39 +616,6 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
         *global_task = Some(task_handle);
     }
 
-    // CRITICAL: Listen for transcript-update events and save to recording manager
-    // This enables transcript history persistence for page reload sync
-    // Store listener ID for cleanup during stop_recording to ensure microphone is released
-    {
-        use tauri::Listener;
-        let listener_id = app.listen("transcript-update", move |event: tauri::Event| {
-            // Parse the transcript update from the event payload
-            if let Ok(update) = serde_json::from_str::<TranscriptUpdate>(event.payload()) {
-                // Create structured transcript segment
-                let segment = crate::audio::recording_saver::TranscriptSegment {
-                    id: format!("seg_{}", update.sequence_id),
-                    text: update.text.clone(),
-                    audio_start_time: update.audio_start_time,
-                    audio_end_time: update.audio_end_time,
-                    duration: update.duration,
-                    display_time: update.timestamp.clone(), // Use wall-clock timestamp for display
-                    confidence: update.confidence,
-                    sequence_id: update.sequence_id,
-                    translation: String::new(), // 译文在最终写盘时回填
-                };
-
-                // Save to recording manager
-                if let Ok(manager_guard) = RECORDING_MANAGER.lock() {
-                    if let Some(manager) = manager_guard.as_ref() {
-                        manager.add_transcript_segment(segment);
-                    }
-                }
-            }
-        });
-        let mut global_listener = TRANSCRIPT_LISTENER_ID.lock().unwrap();
-        *global_listener = Some(listener_id);
-        info!("✅ Transcript-update event listener registered for history persistence");
-    }
 
     // Emit success event
     app.emit(
@@ -766,7 +735,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     // Check if already recording
     let current_recording_state = IS_RECORDING.load(Ordering::SeqCst);
     info!("🔍 IS_RECORDING state check: {}", current_recording_state);
-    if current_recording_state {
+    if current_recording_state || is_stop_in_progress() {
         return Err("Recording already in progress".to_string());
     }
 
@@ -914,6 +883,8 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     // the manager into the global static.
     let state_for_follower = manager.get_state().clone();
 
+    listen_for_transcripts(&app, &manager);
+
     // Store the manager globally to keep it alive
     {
         let mut global_manager = RECORDING_MANAGER.lock().unwrap();
@@ -938,39 +909,6 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
         *global_task = Some(task_handle);
     }
 
-    // CRITICAL: Listen for transcript-update events and save to recording manager
-    // This enables transcript history persistence for page reload sync
-    // Store listener ID for cleanup during stop_recording to ensure microphone is released
-    {
-        use tauri::Listener;
-        let listener_id = app.listen("transcript-update", move |event: tauri::Event| {
-            // Parse the transcript update from the event payload
-            if let Ok(update) = serde_json::from_str::<TranscriptUpdate>(event.payload()) {
-                // Create structured transcript segment
-                let segment = crate::audio::recording_saver::TranscriptSegment {
-                    id: format!("seg_{}", update.sequence_id),
-                    text: update.text.clone(),
-                    audio_start_time: update.audio_start_time,
-                    audio_end_time: update.audio_end_time,
-                    duration: update.duration,
-                    display_time: update.timestamp.clone(), // Use wall-clock timestamp for display
-                    confidence: update.confidence,
-                    sequence_id: update.sequence_id,
-                    translation: String::new(), // 译文在最终写盘时回填
-                };
-
-                // Save to recording manager
-                if let Ok(manager_guard) = RECORDING_MANAGER.lock() {
-                    if let Some(manager) = manager_guard.as_ref() {
-                        manager.add_transcript_segment(segment);
-                    }
-                }
-            }
-        });
-        let mut global_listener = TRANSCRIPT_LISTENER_ID.lock().unwrap();
-        *global_listener = Some(listener_id);
-        info!("✅ Transcript-update event listener registered for history persistence");
-    }
 
     // Emit success event — 先 clone 设备名，后续监测还需要用到
     let mic_name_for_emit = mic_device_name.clone();
@@ -1492,24 +1430,11 @@ async fn stop_recording_inner<R: Runtime>(
     // 停止音频电平监控
     let _ = crate::audio::simple_level_monitor::stop_monitoring().await;
 
-    // Step 4.5: Prepare metadata for frontend (NO database save)
-    // NOTE: We do NOT save to database here. The frontend will save after all transcripts are displayed.
-    // This ensures the user sees all transcripts streaming in before the database save happens.
     let (folder_path_str, meeting_name_str) = match (&meeting_folder, &meeting_name) {
         (Some(path), Some(name)) => (Some(path.to_string_lossy().to_string()), Some(name.clone())),
         _ => (None, None),
     };
 
-    info!("📤 Preparing recording metadata for frontend save");
-    info!("   folder_path: {:?}", folder_path_str);
-    info!("   meeting_name: {:?}", meeting_name_str);
-
-    // 历史记录兜底写库（2026-09-24）：
-    // 原来这里**完全不写库**，只靠前端收到 recording-stopped 之后保存 →
-    // 「不在录音页/主窗口不在跑时从托盘停止录音」会没有任何历史记录
-    // （audio.mp4 与 transcripts.json 都在磁盘上，库里却没有行，用户在历史里找不到）。
-    // 现在 Rust 先写一份**原始段落**（幂等，见 replace_segments），前端随后用
-    // 「按段落合并」的版本整体替换同一行 —— 两个写入方都不再是唯一依赖。
     let (mut save_status, audio_path, mut save_error) = save_outcome
         .map(|outcome| (outcome.status, outcome.audio_path, outcome.error))
         .unwrap_or_else(|| {
@@ -1519,7 +1444,7 @@ async fn stop_recording_inner<R: Runtime>(
                 Some("No save outcome returned; recovery inputs retained".to_string()),
             )
         });
-    let mut history_committed = false;
+    let mut recording_id = None;
     if let (Some(folder), Some(name)) = (folder_path_str.as_deref(), meeting_name_str.as_deref()) {
         let last_segment_secs = raw_segments
             .iter()
@@ -1535,6 +1460,12 @@ async fn stop_recording_inner<R: Runtime>(
         } else {
             None
         };
+        let mut raw_segments = raw_segments;
+        for segment in &mut raw_segments {
+            if segment.translation.is_empty() {
+                segment.translation = crate::translation::final_translation(segment.sequence_id).unwrap_or_default();
+            }
+        }
         match persist_recording_to_history_db(
             &app,
             folder,
@@ -1546,8 +1477,9 @@ async fn stop_recording_inner<R: Runtime>(
         )
         .await
         {
-            Ok(()) if save_status == "completed" => {
-                history_committed = true;
+            Ok(id) if save_status == "completed" => {
+                recording_id = Some(id);
+                let _ = std::fs::remove_file(std::path::Path::new(folder).join(".history-pending"));
                 if let Err(e) = crate::audio::incremental_saver::cleanup_checkpoints_after_validated_history(
                     std::path::Path::new(folder),
                 )
@@ -1556,8 +1488,8 @@ async fn stop_recording_inner<R: Runtime>(
                     warn!("Completed history committed but checkpoint cleanup was deferred: {}", e);
                 }
             }
-            Ok(()) => {
-                history_committed = true;
+            Ok(id) => {
+                recording_id = Some(id);
                 warn!("History committed with non-completed audio status={}; checkpoints retained", save_status);
             }
             Err(e) => {
@@ -1567,7 +1499,7 @@ async fn stop_recording_inner<R: Runtime>(
             }
         }
     }
-    let stop_succeeded = save_status == "completed" && save_error.is_none() && history_committed;
+    let stop_succeeded = save_status == "completed" && save_error.is_none() && recording_id.is_some();
 
     // Step 5: Complete shutdown
     let _ = app.emit(
@@ -1589,7 +1521,8 @@ async fn stop_recording_inner<R: Runtime>(
     app.emit(
         "recording-stopped",
         serde_json::json!({
-            "message": "Recording stopped - frontend will save after all transcripts received",
+            "message": "Recording stopped",
+            "recording_id": recording_id,
             "folder_path": folder_path_str,
             "meeting_name": meeting_name_str,
             "status": save_status.clone(),
@@ -1613,19 +1546,73 @@ async fn stop_recording_inner<R: Runtime>(
     Ok(())
 }
 
-/// 停止录音时把这条录音写进历史库（页面无关的兜底，2026-09-24）。
-///
-/// 为什么需要：历史库的行原来只由**前端**在收到 `recording-stopped` 之后创建
-/// （`api_save_transcript`）。只要那一刻前端不在跑（用户在别的页面 / webview 被节流 /
-/// 从托盘停止），这条录音就**完全不会出现在历史里** —— 文件都在，只是库里没有行。
-///
-/// 语义：
-/// * 按 `folder_path` 复用已有行（前端随后写合并版本时也走同一行，不会出现两条）；
-/// * 段落用 `replace_segments` **整体替换**（幂等，重复调用不会撞主键）；
-/// * 任何失败只记日志：绝不因为写库失败影响停止录音。
-///
-/// 2026-10-16：`pub(crate)` 化，孤儿录音恢复（orphan_recovery.rs）复用同一条写库路径；
-/// 段落译文优先取 segment 自带的（transcripts.json 回读场景），否则查 FINAL_TRANSLATIONS。
+pub(super) fn active_folder(folder: &std::path::Path) -> bool {
+    RECORDING_MANAGER.lock().unwrap().as_ref().and_then(|m| m.get_meeting_folder()).as_deref() == Some(folder)
+}
+
+pub(crate) fn recording_or_saving() -> bool {
+    IS_RECORDING.load(Ordering::SeqCst) || is_stop_in_progress()
+}
+
+fn listen_for_transcripts<R: Runtime>(app: &AppHandle<R>, manager: &RecordingManager) {
+    use tauri::Listener;
+    let sink = manager.transcript_sink();
+    let clock = manager.transcript_clock();
+    let starts = Mutex::new(std::collections::HashMap::new());
+    let listener = app.listen("transcript-update", move |event| {
+        let Ok(update) = serde_json::from_str::<TranscriptUpdate>(event.payload()) else { return };
+        if update.text.trim().is_empty() { return; }
+        let (start, end) = if update.paragraph_id.is_some() && update.audio_end_time == 0.0 {
+            let now = clock();
+            let mut times = starts.lock().unwrap();
+            let start = *times.entry(update.sequence_id).or_insert(now);
+            if !update.is_partial { times.remove(&update.sequence_id); }
+            (start, now.max(start))
+        } else {
+            (update.audio_start_time, update.audio_end_time)
+        };
+        if update.is_partial { return; }
+        sink(super::recording_saver::TranscriptSegment {
+            id: format!("seg_{}", update.sequence_id),
+            text: update.text,
+            audio_start_time: start,
+            audio_end_time: end,
+            duration: (end - start).max(update.duration),
+            display_time: update.timestamp,
+            confidence: update.confidence,
+            sequence_id: update.sequence_id,
+            paragraph_id: update.paragraph_id,
+            translation: String::new(),
+        });
+    });
+    *TRANSCRIPT_LISTENER_ID.lock().unwrap() = Some(listener);
+}
+
+fn append_unit(out: &mut String, unit: &str) {
+    let unit = unit.trim();
+    let cjk = |c: char| matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}');
+    if let (Some(a), Some(b)) = (out.chars().last(), unit.chars().next()) {
+        if !a.is_whitespace() && !cjk(a) && !cjk(b) && b.is_alphanumeric() {
+            out.push(' ');
+        }
+    }
+    out.push_str(unit);
+}
+
+pub(super) fn history_paragraphs(units: &[super::recording_saver::TranscriptSegment]) -> Vec<super::recording_saver::TranscriptSegment> {
+    let mut paragraphs: Vec<super::recording_saver::TranscriptSegment> = Vec::new();
+    for unit in units {
+        if let Some(last) = paragraphs.last_mut().filter(|p| unit.paragraph_id.is_some() && p.paragraph_id == unit.paragraph_id) {
+            append_unit(&mut last.text, &unit.text);
+            append_unit(&mut last.translation, &unit.translation);
+            last.audio_end_time = last.audio_end_time.max(unit.audio_end_time);
+        } else {
+            paragraphs.push(unit.clone());
+        }
+    }
+    paragraphs
+}
+
 pub(crate) async fn persist_recording_to_history_db<R: Runtime>(
     app: &AppHandle<R>,
     folder_path: &str,
@@ -1634,7 +1621,7 @@ pub(crate) async fn persist_recording_to_history_db<R: Runtime>(
     segments: &[crate::audio::recording_saver::TranscriptSegment],
     status: &str,
     audio_path: Option<&str>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     use crate::database::models::{DateTimeUtc, TranscriptSegment as DbSegment};
     use crate::database::repositories::recording::RecordingsRepository;
     use crate::database::repositories::transcript_segment::TranscriptSegmentsRepository;
@@ -1648,33 +1635,11 @@ pub(crate) async fn persist_recording_to_history_db<R: Runtime>(
     );
     let state = app.state::<crate::state::AppState>();
     let pool = state.db_manager.pool();
-    let recording_id = match RecordingsRepository::get_by_folder_path(pool, folder_path).await {
-        Ok(Some(rec)) => rec.id,
-        Ok(None) => RecordingsRepository::create_recording(
-            pool,
-            title,
-            duration_ms,
-            audio_path,
-            Some("realtime"),
-            None,
-            Some(folder_path),
-            Some(status),
-        )
-        .await
-        .map_err(|e| format!("History create_recording failed: {e}"))?,
-        Err(e) => return Err(format!("History folder lookup failed: {e}")),
-    };
-
-    RecordingsRepository::update_recording_save_state(
-        pool,
-        &recording_id,
-        duration_ms,
-        audio_path,
-        status,
-    )
-    .await
-    .map_err(|e| format!("History save-state update failed: {e}"))?;
-
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let recording_id = RecordingsRepository::prepare_history(
+        &mut tx, folder_path, title, duration_ms, audio_path, status,
+    ).await.map_err(|e| e.to_string())?;
+    let segments = history_paragraphs(segments);
     let db_segments: Vec<DbSegment> = segments
         .iter()
         .map(|s| DbSegment {
@@ -1693,24 +1658,21 @@ pub(crate) async fn persist_recording_to_history_db<R: Runtime>(
             },
             speaker: None,
             source: Some("realtime".to_string()),
-            translation: if !s.translation.is_empty() {
-                s.translation.clone()
-            } else {
-                crate::translation::final_translation(s.sequence_id).unwrap_or_default()
-            },
+            translation: s.translation.clone(),
             created_at: DateTimeUtc(chrono::Utc::now()),
         })
         .collect();
-    TranscriptSegmentsRepository::replace_segments(pool, &recording_id, &db_segments)
+    TranscriptSegmentsRepository::fill_empty_history(&mut tx, &recording_id, &db_segments)
         .await
-        .map_err(|e| format!("History replace_segments failed: {e}"))?;
+        .map_err(|e| format!("History segment insert failed: {e}"))?;
+    tx.commit().await.map_err(|e| e.to_string())?;
     log::info!(
         "History write committed: recording_id={} status={} segments={}",
         recording_id,
         status,
         db_segments.len()
     );
-    Ok(())
+    Ok(recording_id)
 }
 
 /// Check if recording is active
