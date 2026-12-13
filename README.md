@@ -2,7 +2,7 @@
 
 ABC Translate 是基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes) 的独立分支，支持 Windows 和 Apple Silicon Mac，聚焦本地会议转写、双语字幕和录音。
 
-专为SpaceBridge全球青年太空创新黑客松打造，助力跨国会议。
+专为SpaceBridge全球青年太空创新黑客松打造，帮助大家跨国组队完成项目。
 
 本分支沿用 [AGPL-3.0](LICENSE)，保留上游版权、许可及[第三方声明](THIRD_PARTY_NOTICES.md)。原项目说明见 [UPSTREAM.md](UPSTREAM.md)。分发安装包时应提供与该安装包对应的源码和构建脚本。模型按其各自许可证提供。
 
