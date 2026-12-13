@@ -1,6 +1,6 @@
 # ABC Translate 开发常用命令
 
-以下命令从仓库根目录开始。Windows 本地构建所需的工具链和 sidecar 见 [Windows 构建说明](../WINDOWS_BUILD.md)；发布步骤见[分支差异与同步指南](UPSTREAM_SYNC.md)。
+以下命令从仓库根目录开始。Windows 本地构建需要 MSVC、Rust、LLVM/libclang、Node.js 22 和 pnpm 11。先按 [Windows 工作流](../.github/workflows/build-windows.yml) 准备运行时 DLL、FFmpeg 和 llama-helper。发布步骤见[分支差异与同步指南](UPSTREAM_SYNC.md)。
 
 ## 安装与开发
 
@@ -25,7 +25,7 @@ pnpm build
 cargo check --workspace
 ```
 
-本地打包和 CI 发布分别见 [Windows 构建说明](../WINDOWS_BUILD.md) 和 [发布指南](UPSTREAM_SYNC.md#发布-windows-安装包)。仓库根目录是 Cargo workspace，因此构建产物在根目录的 `target/` 下。
+在 `frontend/` 运行 `pnpm tauri build --bundles nsis` 打包 Windows 安装程序。CI 发布见[发布指南](UPSTREAM_SYNC.md#发布-windows-安装包)。仓库根目录是 Cargo workspace，因此构建产物在根目录的 `target/` 下。
 
 ## 模型和数据
 

@@ -2,7 +2,7 @@
 """测试音频回环质检（2026-10-17）。
 
 对 `example_audio_<lang>.wav` 跑一遍网关批量 ASR，与参考文本比对（归一化后编辑距离）。
-用于生成/替换音频后的自检；许可证与出处见 THIRD_PARTY_NOTICES.md。
+用于生成/替换音频后的自检；许可证与出处见 legal/THIRD_PARTY_NOTICES.md。
 
 用法（在能访问网关的机器上，如 VPS）：
   VOX_LICENSE=vx-... python3 verify_audio.py --dir /tmp/gen3/out [--gateway http://127.0.0.1:8788]

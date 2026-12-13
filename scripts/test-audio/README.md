@@ -1,7 +1,7 @@
 # 测试音频（语音模型测试用）
 
 `frontend/src-tauri/example_audio_<lang>.wav` 的来源、生成方式与许可见本文件与
-仓库根目录 `THIRD_PARTY_NOTICES.md`。测试弹窗按「所选模型支持 ∩ 有音频」展示语言下拉，
+[第三方声明](../../legal/THIRD_PARTY_NOTICES.md)。测试弹窗按「所选模型支持 ∩ 有音频」展示语言下拉，
 参考文本在 `frontend/src/lib/testAudioCorpus.ts`（由 `apply_assets.py` 生成）。
 
 ## 61 个语言与来源
@@ -56,4 +56,4 @@ python3 apply_assets.py
 
 - SenseVoice `test_wavs`：MIT（随模型包分发）
 - Common Voice 17：CC0 1.0
-- FLEURS：CC BY 4.0（需保留出处；引用见 `THIRD_PARTY_NOTICES.md`）
+- FLEURS：CC BY 4.0（需保留出处；引用见[第三方声明](../../legal/THIRD_PARTY_NOTICES.md)）

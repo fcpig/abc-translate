@@ -1,6 +1,6 @@
 # ABC Translate 分支差异与同步指南
 
-上游是 [Longt-audio/voxminutes](https://github.com/Longt-audio/voxminutes)，本分支从 `46ce972` 分出，接近上游 `v0.2.2`。本项目的 `origin` 为 `fcpig/abc-translate`，`upstream` 为上游源码仓库。[UPSTREAM.md](../UPSTREAM.md) 保存原项目说明，面向 ABC Translate 用户的安装和使用入口是 [README.md](../README.md)。
+上游是 [Longt-audio/voxminutes](https://github.com/Longt-audio/voxminutes)，本分支从 `46ce972` 分出，接近上游 `v0.2.2`。本项目的 `origin` 为 `fcpig/abc-translate`，`upstream` 为上游源码仓库。面向 ABC Translate 用户的安装和使用入口是 [README.md](../README.md)。
 
 ## 有意保留的分支差异
 
@@ -13,13 +13,13 @@
 | 翻译 | 默认腾讯官方 Hy-MT3-1.8B `Q4_K_M` GGUF，文件 1,348,432,160 字节。保留内部 `hymt2` 引擎键用于兼容既有设置。OPUS-MT 继续按需可选。翻译模型入口改为原翻译页的模型弹窗和设置页，资源路径和本地推理调整集中在 `translation`、`llama-helper` 和 `bundle_paths.rs`。 |
 | 会议总结 | 主流程使用本地 GGUF，界面默认选择 Unsloth 量化的 Qwen3.5-4B `Q4_K_M`，模型可选安装，保留其他已注册的本地模型。对话、结果展示和导出继续使用上游历史记录的入口。模型、提示词及停止条件见 `model_download.rs`、`summary/local.rs` 和 `summaryModelStore.ts`。 |
 | 安装引导与模型管理 | 打开应用后，缺少默认识别或翻译模型就提示下载。只请求缺失文件，按实际模型显示总量，两项全缺约 1.48 GB。可稍后处理，或去设置导入。应用复用现有模型目录、下载进度和镜像回退。重复导入当前模型文件夹会复用现有文件，新的文件夹先验证再替换。 |
-| 录音与历史 | 保留上游的录音、屏幕悬浮字幕、暂停恢复、导入、重转录、合并和导出。历史页已移除全文搜索和单条删除入口，后端仍保留对应命令。分支调整过默认录音目录、模型 ID、录音页待机布局、音量监测、音频测试入口及导出菜单。早期分支的 30 天自动清理已移除，保留 `20261210000000_recording_access.sql` 的原字节用于既有数据库迁移兼容。不要删除或重写已发布迁移。 |
+| 录音与历史 | 保留上游的录音、屏幕悬浮字幕、暂停恢复、导入、重转录、合并和导出。录音详情支持在当前文件的原文和译文中搜索，跨文件全文搜索和单条删除入口已移除。分支调整过默认录音目录、模型 ID、录音页待机布局、音量监测、音频测试入口及导出菜单。早期分支的 30 天自动清理已移除，保留 `20261210000000_recording_access.sql` 的原字节用于既有数据库迁移兼容。不要删除或重写已发布迁移。 |
 | 录音 AAC 编码 | 本分支在 `audio/encode.rs` 和 `audio/incremental_saver.rs` 的录音分片及最终合并中显式使用 `-aac_coder fast`。Windows 的 FFmpeg 9.1 默认编码模式曾对实际录音停滞，导致保存卡在 90%；同一录音改用 fast 后合并及解码成功。输出仍为 AAC/MP4，但音质可能略有差异。同步上游录音编码逻辑或升级 FFmpeg 时保留该设置，或先复现并验证上游替代修复；需复测完整录音保存及恢复。 |
 | 构建与分发 | Windows x64 和 macOS ARM64 共用 `frontend/src`、`frontend/src-tauri` 和 `llama-helper`。系统音频采集按平台适配，安装包分别由 [Windows 工作流](../.github/workflows/build-windows.yml) 和 [macOS 工作流](../.github/workflows/build-macos.yml) 构建。 |
 
 ## 核对两端版本
 
-从 1.0.0 起，两端使用同一个 `main` 提交。运行 `node scripts/check-version.mjs` 检查版本，然后分别触发两个工作流，确认两次运行的 head SHA 一致。将 Windows 安装包、Apple Silicon DMG、FFmpeg 源码与校验文件一起发布到该提交的正式标签 `vX.Y.Z`。
+从 1.0.0 起，两端使用同一个 `main` 提交。运行 `node scripts/check-version.mjs` 检查版本，然后分别触发两个工作流，确认两次运行的 head SHA 一致。将 Windows 安装包、Apple Silicon DMG、FFmpeg 和 LAME 源码与校验文件一起发布到该提交的正式标签 `vX.Y.Z`。
 
 Windows 旧版更新检查依赖 `windows-latest`，应保留该兼容入口。Mac 按正式版本标签查找同版本 `ABC-Translate-X.Y.Z-macOS-arm64.dmg`。详见 [windowsRelease.ts](../frontend/src/lib/windowsRelease.ts)。
 

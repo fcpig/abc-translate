@@ -1,23 +1,40 @@
 # ABC Translate
 
-ABC Translate 是基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes) 的独立分支，支持 Windows 和 Apple Silicon Mac，聚焦本地会议转写、双语字幕和录音。
+为 SpaceBridge 全球青年太空创新黑客松的跨国团队打造。开会时，ABC Translate 在本地实时转写中英文对话，显示双语字幕。会后，搜一个词就能找到原文、译文和对应的录音。
 
-专为SpaceBridge全球青年太空创新黑客松打造，帮助大家跨国组队完成项目。
+已有数十名真实用户参与测试并提供反馈。我们根据反馈持续改进使用细节。
 
-本分支沿用 [AGPL-3.0](LICENSE)，保留上游版权、许可及[第三方声明](THIRD_PARTY_NOTICES.md)。原项目说明见 [UPSTREAM.md](UPSTREAM.md)。分发安装包时应提供与该安装包对应的源码和构建脚本。模型按其各自许可证提供。
+## [下载最新版](https://github.com/fcpig/abc-translate/releases/latest)
 
-## 下载和使用
-
-| 平台 | 安装方式 |
+| 系统 | 安装方式 |
 | --- | --- |
-| Windows 10/11 x64 | 在 [Windows 下载页](https://github.com/fcpig/abc-translate/releases/latest) 下载 `x64-setup.exe` 并运行。 |
-| macOS 15.5 及以上，Apple Silicon | 打开 [Mac 下载页](https://github.com/fcpig/abc-translate/releases/latest)，下载 DMG，将应用拖入「应用程序」。此版本尚未经 Apple 公证，校验和权限说明见发布页。 |
+| Windows 10 / 11（x64） | 下载以 `x64-setup.exe` 结尾的安装程序并运行。 |
+| macOS 15.5 及以上（Apple Silicon） | 打开 `.dmg`，将应用拖入「应用程序」。Mac 版尚未经 Apple 公证，首次打开请参阅发布页说明。 |
 
-从 1.0.0 起，两个平台使用同一版本号，分别提供安装包。可在「设置 → 关于 → 检查更新」查看当前平台的新版本。
+## 第一次开会
 
-1. 首次启动时自动下载缺失的转写和翻译模型。可取消下载，在「设置 → 模型」[重试下载或手动导入已有文件](README.zh-CN.md#手动安装默认模型)。默认使用 X-ASR 960ms INT8 中英转写和 Hy-MT3-1.8B Q4_K_M 翻译，两者合计约 1.48 GB。两个默认模型都安装完成后即可录音。会议总结模型按需安装。
-2. 按系统提示授予录音权限。建议先试录一小段，保存后在「历史记录」里回放，确认能听到麦克风和系统声音。
-3. 录音时清屏只影响当前显示。点击「停止录音」会先暂停，选择「保存」可保留音频和完整转写，选择「不保存」会永久删除本次录音和转写。
-4. 在「历史记录」中可以导入、合并、重新转写录音，或导出 MP3 音频、双语 TXT、SRT 字幕和 Markdown。导出文件重名时会自动加序号，保留已有文件。
+1. **准备模型**　首次启动会下载缺少的转写和翻译模型，合计约 1.48 GB。两个模型就绪后即可录音，会议总结模型可按需安装。
+2. **试录回放**　按提示授予权限，录一小段并保存。在「历史记录」回放，确认能听到自己和对方的声音。
+3. **保存会议**　清屏不会删除转写。停止录音后选择「保存」保留音频和文字，选择「不保存」会永久删除本次内容。
 
-开发构建参阅 [Windows 构建说明](WINDOWS_BUILD.md)。发布和同步上游参阅 [分支差异与同步指南](docs/UPSTREAM_SYNC.md)。
+<details>
+<summary>下载中断或已有模型？手动安装默认模型</summary>
+
+打开「设置 → 模型」，重试下载或导入以下文件。
+
+- **中英转写**　下载 [X-ASR 960ms INT8 官方压缩包](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2)，导入完整压缩包。
+- **翻译**　下载 [Hy-MT3-1.8B Q4_K_M 官方文件](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/0296962/Hy-MT3-1.8B-Q4_K_M.gguf)或使用 [ModelScope 备用源](https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/d90a5d2b61c8598c9cc313464bd74930f526fb2b/Hy-MT3-1.8B-Q4_K_M.gguf)，导入 GGUF 文件。
+
+</details>
+
+## 查找和导出
+
+在「历史记录」打开一条录音，输入中文或英文关键词。搜索框会显示匹配的片段数，原文和译文中的关键词会高亮。点击时间戳回听，按 `Esc` 清空搜索。
+
+搜索只筛选当前视图。复制、总结和导出仍使用完整内容。支持导出 MP3 音频、双语 TXT、SRT 字幕和 Markdown。
+
+## 开发与许可
+
+ABC Translate 基于 [VoxMinutes](https://github.com/Longt-audio/voxminutes)，沿用 [AGPL-3.0](LICENSE) 并保留上游版权。模型按各自许可证提供。
+
+[开发与构建](docs/DEV_COMMANDS.md) · [分支差异与发布](docs/UPSTREAM_SYNC.md) · [第三方声明](legal/THIRD_PARTY_NOTICES.md) · [反馈问题](https://github.com/fcpig/abc-translate/issues)
