@@ -87,4 +87,4 @@ jobs:
           gh release create "v$APP_VERSION-macos-arm64-preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --target "$GITHUB_SHA" --title "ABC Translate $APP_VERSION macOS ARM64 体验版" \
             --prerelease --latest=false --notes-file "$RUNNER_TEMP/macos-preview-notes.md" \
-            ./*.dmg ./SHA256SUMS.txt ./ffmpeg-*.tar.xz
+            ./*.dmg ./SHA256SUMS.txt ./ffmpeg-*.tar.xz ./lame-*.tar.gz

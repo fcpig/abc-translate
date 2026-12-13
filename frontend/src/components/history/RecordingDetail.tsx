@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, Copy, Sparkles } from 'lucide-react'
+import { Check, Copy, Search, Sparkles, X } from 'lucide-react'
 import { apiUpdateSegmentText, getSpeakerNames, setSpeakerName, summaryLoad, getOfflineRecognitionInfo } from '@/services/ipc'
 import type { RecordingDetails, RetranscriptionPartial } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -15,38 +15,36 @@ import { SummaryResultDialog } from './SummaryResultDialog'
 import { formatSegmentTime } from './format'
 import { RecordingAudioPlayer, type RecordingAudioPlayerHandle } from './RecordingAudioPlayer'
 
-export type ResultTab = 'realtime' | 'offline'
+import Link from 'next/link'
+import { useModelDownload } from '@/hooks/useModelDownload'
+import { DEFAULT_LOCAL_MODELS } from '@/lib/modelDisplay'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 
 interface RecordingDetailProps {
   details: RecordingDetails | null
   loading: boolean
   /** 片段保存后刷新详情 */
   onChanged: () => void
-  /** 受控 tab（再次识别开始时父组件切到离线 tab）；不传则内部维护 */
-  activeTab?: ResultTab
-  onTabChange?: (tab: ResultTab) => void
-  /** 再次识别过程中各块的增量结果（离线 tab 实时展示） */
+  recognitionAction: React.ReactNode
   liveSegments?: RetranscriptionPartial[]
-  /** 再次识别进行中（离线 tab 显示等待态，而不是「暂无结果」） */
   retranscribing?: boolean
   /** 后端进度消息（远程批量识别期间带「已等待 Ns」） */
   retranscribeMessage?: string
 }
 
-/** 右栏录音详情：实时识别/离线识别双 tab 转录片段列表（双击行内编辑）。标题/元信息/操作在页头。 */
 export function RecordingDetail({
   details,
   loading,
   onChanged,
-  activeTab: controlledTab,
-  onTabChange,
+  recognitionAction,
   liveSegments,
   retranscribing,
   retranscribeMessage,
 }: RecordingDetailProps) {
   const t = useMessages()
-  const [innerTab, setInnerTab] = useState<ResultTab>('realtime')
-  const activeTab = controlledTab ?? innerTab
+  const { models, loading: checkingModels } = useModelDownload()
+  const summaryReady = models.some(m => m.id === DEFAULT_LOCAL_MODELS.summary && m.installed && !m.downloading)
+  const [downloadPrompt, setDownloadPrompt] = useState(false)
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null)
   const [segmentDraft, setSegmentDraft] = useState('')
   // 说话人命名表（离线识别说话人分离）：{speakerId: 自定义名}
@@ -78,6 +76,8 @@ export function RecordingDetail({
   // 单击 seek / 双击编辑的区分定时器（双击时取消单击 seek）
   const clickTimerRef = useRef<number | null>(null)
   const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
   const [followPlayback, setFollowPlayback] = useState(true)
   const handleActiveSegmentChange = useCallback((segmentId: string | null) => {
     setActiveSegmentId((previous) => (previous === segmentId ? previous : segmentId))
@@ -86,9 +86,11 @@ export function RecordingDetail({
   // 实时结果：录音时保存的段落（source 为 'Audio'/空）；离线结果：再次优化识别的段落
   const realtimeSegments = details?.segments.filter((s) => s.source !== 'offline_asr') ?? []
   const offlineSegments = details?.segments.filter((s) => s.source === 'offline_asr') ?? []
+  const activeTab = offlineSegments.length || retranscribing ? 'offline' : 'realtime'
   const segments = activeTab === 'realtime' ? realtimeSegments : offlineSegments
 
   useEffect(() => {
+    setQuery('')
     setActiveSegmentId(null)
     setFollowPlayback(true)
     // 换录音时丢弃上一条录音尚未触发的「单击 seek」。
@@ -98,9 +100,24 @@ export function RecordingDetail({
     }
   }, [details?.id])
 
+  const keyword = query.trim()
+  const pattern = keyword ? new RegExp('(' + keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'i') : null
+  const visibleSegments = pattern
+    ? segments.filter(s => pattern.test(s.text) || pattern.test(s.translation ?? ''))
+    : segments
+  const highlight = (text: string) => pattern
+    ? text.split(pattern).map((part, index) => index % 2
+      ? <mark key={index} className="rounded-sm bg-amber-200 text-amber-950">{part}</mark>
+      : part)
+    : text
+
+  useEffect(() => {
+    if (transcriptListRef.current) transcriptListRef.current.scrollTop = 0
+  }, [keyword, details?.id])
+
   // 当前段变化时才滚动；用户用滚轮/触摸板或拖动滚动条后暂停跟随，可重新勾选恢复。
   useEffect(() => {
-    if (!followPlayback || !activeSegmentId) return
+    if (keyword || !followPlayback || !activeSegmentId) return
     const container = transcriptListRef.current
     const element = segmentRefs.current.get(activeSegmentId)
     if (!container || !element) return
@@ -114,7 +131,7 @@ export function RecordingDetail({
     autoScrollTimerRef.current = window.setTimeout(() => {
       autoScrollingRef.current = false
     }, 500)
-  }, [activeSegmentId, followPlayback])
+  }, [activeSegmentId, followPlayback, keyword])
 
   useEffect(() => () => {
     if (autoScrollTimerRef.current != null) window.clearTimeout(autoScrollTimerRef.current)
@@ -277,25 +294,6 @@ export function RecordingDetail({
     }
   }
 
-  const switchTab = (tab: ResultTab) => {
-    if (onTabChange) onTabChange(tab)
-    else setInnerTab(tab)
-    setEditingSegmentId(null)
-    // 切 tab 后段落时间轴变了：取消尚未触发的单击 seek，避免跳到另一套时间轴。
-    if (clickTimerRef.current != null) {
-      window.clearTimeout(clickTimerRef.current)
-      clickTimerRef.current = null
-    }
-  }
-
-  const tabCls = (tab: ResultTab) =>
-    cn(
-      'px-1 pb-2 text-xs font-medium border-b-2 -mb-px transition-colors',
-      activeTab === tab
-        ? 'border-primary text-primary'
-        : 'border-transparent text-muted-foreground hover:text-foreground'
-    )
-
   return (
     <div className="flex-1 min-h-0 flex flex-col rounded-lg border bg-card shadow-sm p-3">
       {loading ? (
@@ -308,28 +306,6 @@ export function RecordingDetail({
         </div>
       ) : (
         <>
-          {/* tab 栏 + 当前 tab 的导出按钮（导出内容与 tab 对应） */}
-          <div className="shrink-0 flex items-end justify-between gap-2 border-b border-border/60 mb-1">
-            <div className="flex gap-4">
-              <button className={tabCls('realtime')} onClick={() => switchTab('realtime')}>
-                {t.histTabRealtime}
-              </button>
-              <button className={tabCls('offline')} onClick={() => switchTab('offline')}>
-                {t.histTabOffline}
-              </button>
-            </div>
-            <div className="pb-1.5">
-              <ExportMenu
-                key={activeTab}
-                recordingId={details.id}
-                source={activeTab === 'realtime' ? 'realtime' : 'offline_asr'}
-                disabled={segments.length === 0}
-                hasAudio={!!details.audio_path}
-              />
-            </div>
-          </div>
-
-          {/* 两个结果 tab 共用同一播放器；放在条件内容外，切 tab 不暂停、不丢进度。 */}
           <div className="mb-1 shrink-0">
             <RecordingAudioPlayer
               ref={playerRef}
@@ -343,7 +319,6 @@ export function RecordingDetail({
             />
           </div>
 
-          {/* 离线 tab：显示实际用于离线识别的模型 + 音频时长 + 识别耗时（metadata.json 记录） */}
           {activeTab === 'offline' && (retranscribedModelLabel || offlineDurationSec > 0) && (
             <p className="shrink-0 px-1 pb-1 text-[11px] text-muted-foreground">
               {retranscribedModelLabel
@@ -371,19 +346,19 @@ export function RecordingDetail({
             </div>
           )}
 
-          {/* 会议总结行：生成入口 + 查看已保存（模板选择在总结弹窗内进行） */}
-          <div className="shrink-0 flex items-center gap-2 py-2">
+          <div className="shrink-0 flex flex-wrap items-center gap-2 py-2">
+            {recognitionAction}
             <Button
               size="sm"
-              className="gap-1.5"
-              disabled={segments.length === 0}
-              title={segments.length === 0 ? t.sumNoTranscript : undefined}
-              onClick={() => setSummaryOpen(true)}
+              variant={summaryReady ? 'default' : 'outline'}
+              className={cn('gap-1.5', !summaryReady && 'text-muted-foreground bg-muted')}
+              disabled={checkingModels || (summaryReady && segments.length === 0)}
+              title={!summaryReady ? t.sumLocalNotInstalled : segments.length === 0 ? t.sumNoTranscript : undefined}
+              onClick={() => summaryReady ? setSummaryOpen(true) : setDownloadPrompt(true)}
             >
               <Sparkles className="h-3.5 w-3.5" />
               {t.sumButton}
             </Button>
-            {/* 复制当前 tab 的语音识别结果（与总结按钮并列，实时/离线两个 tab 都有） */}
             <Button
               variant="outline"
               size="sm"
@@ -407,7 +382,53 @@ export function RecordingDetail({
                 {t.sumViewSaved}
               </Button>
             )}
+            <div className="ml-auto">
+              <ExportMenu
+                recordingId={details.id}
+                source={activeTab === 'realtime' ? 'realtime' : 'offline_asr'}
+                disabled={segments.length === 0}
+                hasAudio={!!details.audio_path}
+              />
+            </div>
           </div>
+
+          {segments.length > 0 && (
+            <div className="mb-2 flex h-9 shrink-0 items-center gap-2 rounded-md border border-input bg-background pl-3 pr-1 text-sm focus-within:ring-1 focus-within:ring-ring">
+              <Search aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input
+                ref={searchRef}
+                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+                role="searchbox"
+                aria-label={t.histFindText}
+                placeholder={t.histFindText}
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing) setQuery('')
+                }}
+              />
+              {query && (
+                <>
+                  <span role="status" className="text-xs tabular-nums text-muted-foreground">
+                    {visibleSegments.length} / {segments.length}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    aria-label={t.histClearSearch}
+                    title={t.histClearSearch}
+                    onClick={() => {
+                      setQuery('')
+                      searchRef.current?.focus()
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
 
           <div
             ref={transcriptListRef}
@@ -500,14 +521,7 @@ export function RecordingDetail({
                     {t.histRetranscribing}
                   </div>
                   <div className="mt-0.5 text-sm tabular-nums text-muted-foreground">
-                    {retranscribeMessage || t.histRetranscribeRemoteSlow}
-                  </div>
-                </div>
-              ) : activeTab === 'offline' ? (
-                <div className="mt-1 rounded-md border border-primary/20 bg-primary/5 px-4 py-3">
-                  <div className="text-sm font-medium">{t.histOfflineEmptyTitle}</div>
-                  <div className="mt-0.5 text-sm text-muted-foreground">
-                    {t.histOfflineEmptyHint}
+                    {retranscribeMessage}
                   </div>
                 </div>
               ) : details.status === 'pending' ? (
@@ -521,7 +535,9 @@ export function RecordingDetail({
                 <div className="py-8 text-center text-sm text-muted-foreground">{t.histTranscriptEmpty}</div>
               )
             ) : (
-              segments.map((seg, index) =>
+              visibleSegments.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">{t.histNoMatches}</p>
+              ) : visibleSegments.map((seg, index) =>
                 editingSegmentId === seg.id ? (
                   <div key={seg.id} className="px-2 py-1.5">
                     <textarea
@@ -593,15 +609,15 @@ export function RecordingDetail({
                     </button>
                     <div className="flex-1 min-w-0">
                       {/* 说话人变化时显示名字徽标 */}
-                      {seg.speaker && (index === 0 || segments[index - 1]?.speaker !== seg.speaker) && (
+                      {seg.speaker && (index === 0 || visibleSegments[index - 1]?.speaker !== seg.speaker) && (
                         <span className="mb-0.5 inline-block rounded bg-primary/10 px-1.5 py-px text-[11px] font-medium text-primary">
                           {speakerDisplay(seg.speaker)}
                         </span>
                       )}
-                      <p className="text-sm leading-relaxed text-foreground/80">{seg.text}</p>
+                      <p className="text-sm leading-relaxed text-foreground/80">{highlight(seg.text)}</p>
                       {/* 实时内嵌翻译的定稿译文（有才显示，小号弱化色） */}
                       {seg.translation && (
-                        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{seg.translation}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{highlight(seg.translation)}</p>
                       )}
                     </div>
                   </div>
@@ -610,6 +626,17 @@ export function RecordingDetail({
             )}
           </div>
 
+          <Dialog open={downloadPrompt} onOpenChange={setDownloadPrompt}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>{t.sumLocalNotInstalled}</DialogTitle>
+                <DialogDescription>{t.setSummaryModelOptional}</DialogDescription>
+              </DialogHeader>
+              <Button asChild className="justify-self-end">
+                <Link href="/settings?tab=models#models-summary">{t.sumGoSettings}</Link>
+              </Button>
+            </DialogContent>
+          </Dialog>
           <SummaryDialog
             open={summaryOpen}
             onOpenChange={setSummaryOpen}

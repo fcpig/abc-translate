@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { toast } from 'sonner'
+import { useMessages } from '@/i18n/useMessages'
 import {
   getRecordingState,
   onRecordingPaused,
@@ -20,9 +22,12 @@ import { useAppStore } from '@/state'
  *   · 从托盘/系统推送停止录音时，别的页面看到的还是「录音中」（全局指示条卡住）；
  *   · 暂停/继续状态在跨页面时发散。
  * 这个 hook 只做**状态同步**（不保存、不跳转），因此与 useRecorder 重复监听也无副作用；
- * 录音页仍然负责保存转录与跳转历史。
+ * Rust 负责保存。清理失败时在任何页面都应提示用户。
  */
 export function useRecordingStateSync() {
+  const { recDiscardFailed } = useMessages()
+  const discardError = useRef(recDiscardFailed)
+  discardError.current = recDiscardFailed
   useEffect(() => {
     let disposed = false
     let unlisteners: Array<() => void> = []
@@ -31,7 +36,18 @@ export function useRecordingStateSync() {
       const { setRecording, setPaused, setProcessing, setShutdownProgress } = useAppStore.getState()
       const us = await Promise.all([
         onRecordingStarted(() => setRecording(true)),
-        onRecordingStopped(() => {
+        onRecordingStopped((payload) => {
+          setPaused(false)
+          useAppStore.setState({ stopPrompt: false })
+          if (payload.status === 'discarded' || payload.status === 'discard_failed') {
+            if (payload.status === 'discard_failed') {
+              toast.error(discardError.current, { description: payload.error ?? undefined })
+            }
+            const store = useAppStore.getState()
+            store.clearTranscripts()
+            store.setMeetingFolderPath(null)
+            store.setLatestRecordingId(null)
+          }
           setRecording(false)
           setProcessing(false)
           setShutdownProgress(null)

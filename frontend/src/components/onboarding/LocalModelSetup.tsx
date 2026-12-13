@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,12 +15,13 @@ import {
 } from '@/components/ui/dialog'
 import { useModelDownload } from '@/hooks/useModelDownload'
 import { useMessages } from '@/i18n/useMessages'
-import { initialModelDownloads, requiredModelIds, modelDisplayName, stageText } from '@/lib/modelDisplay'
+import { requiredModelIds, modelDisplayName, stageText } from '@/lib/modelDisplay'
 
 export function LocalModelSetup({ active }: { active: boolean }) {
   const t = useMessages()
-  const { models, loading, progressMap, isModelBusy, startDownload, cancelDownload, refresh } = useModelDownload()
-  const [dismissed, setDismissed] = useState(false)
+  const { models, loading, progressMap, isModelBusy, startDownload, refresh } = useModelDownload()
+  const [dismissed, setDismissed] = useState(true)
+  const router = useRouter()
   const [starting, setStarting] = useState(false)
   const wasActive = useRef(active)
 
@@ -28,30 +30,44 @@ export function LocalModelSetup({ active }: { active: boolean }) {
     wasActive.current = active
   }, [active, refresh])
 
+  useEffect(() => {
+    const show = () => {
+      refresh()
+      setDismissed(false)
+    }
+    window.addEventListener('show-model-setup', show)
+    return () => window.removeEventListener('show-model-setup', show)
+  }, [refresh])
+
   const required = models.filter((model) => requiredModelIds.includes(model.id))
-  const missing = required.filter((model) => !model.installed)
+  const missing = required.filter((model) => !model.installed || isModelBusy(model))
 
   useEffect(() => {
-    if (!active || loading) return
-    let ids: string[]
+    if (loading || !active || required.length !== requiredModelIds.length || !missing.length) return
     try {
-      ids = initialModelDownloads(models, localStorage)
+      const key = 'abc.recordingSetupShown'
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
     } catch {
-      return // Without persistent storage, leave downloading under user control.
+      // Still offer setup when persistent storage is unavailable.
     }
-    for (const id of ids) void startDownload(id)
-  }, [active, loading, models, startDownload])
+    setDismissed(false)
+  }, [active, loading, required.length, missing.length])
 
   if (!active || loading || required.length !== requiredModelIds.length || missing.length === 0) {
     return null
   }
 
   const readyToDownload = missing.filter((model) => !isModelBusy(model))
+  const busy = missing.find(isModelBusy)
+  const stage = busy && progressMap[busy.id]
   const bytes = missing.reduce((total, model) => total + model.size_bytes, 0)
   const size = bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' : Math.round(bytes / 1e6) + ' MB'
 
   async function downloadMissing() {
     setStarting(true)
+    setDismissed(true)
+    router.push('/settings?tab=models')
     try {
       await Promise.all(readyToDownload.map((model) => startDownload(model.id)))
     } finally {
@@ -65,7 +81,7 @@ export function LocalModelSetup({ active }: { active: boolean }) {
         <div className="flex shrink-0 justify-end border-t px-4 py-1.5">
           <DialogTrigger asChild>
             <Button variant="ghost" size="sm">
-              {missing.some(isModelBusy) ? t.setDownloadingPending : t.localSetupTitle}
+              {stage ? stageText(stage, t) : t.localSetupTitle}
             </Button>
           </DialogTrigger>
         </div>
@@ -78,7 +94,7 @@ export function LocalModelSetup({ active }: { active: boolean }) {
         <ul className="divide-y rounded-md border" aria-live="polite">
           {required.map((model) => {
             const progress = progressMap[model.id]
-            const status = model.installed ? t.setInstalled
+            const status = model.installed && !isModelBusy(model) ? t.setInstalled
               : progress ? stageText(progress, t)
               : isModelBusy(model) ? t.setDownloadingPending : t.localSetupMissing
 
@@ -98,18 +114,11 @@ export function LocalModelSetup({ active }: { active: boolean }) {
           {t.localSetupManage}
         </Link>
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => {
-            for (const model of missing) {
-              if (model.downloading || progressMap[model.id]?.stage === 'downloading') {
-                void cancelDownload(model.id)
-              }
-            }
-            setDismissed(true)
-          }}>
-            {missing.some(isModelBusy) ? t.comCancel : t.localSetupLater}
+          <Button variant="outline" onClick={() => setDismissed(true)}>
+            {t.localSetupLater}
           </Button>
           <Button disabled={starting || readyToDownload.length === 0} onClick={downloadMissing}>
-            {starting || readyToDownload.length === 0 ? t.setDownloadingPending : t.localSetupDownload}
+            {t.localSetupDownload}
           </Button>
         </DialogFooter>
       </DialogContent>

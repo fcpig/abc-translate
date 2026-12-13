@@ -19,7 +19,7 @@ import { useRetranscriptionEvents } from '@/hooks/useRetranscriptionEvents'
 import { useOrphanRecoveryNotice } from '@/hooks/useOrphanRecoveryNotice'
 import { useRecordingTimer } from '@/hooks/useRecorder'
 import { LocalModelSetup } from '@/components/onboarding/LocalModelSetup'
-import { clearAllModelBackends, onRecordingError } from '@/services/ipc'
+import { clearAllModelBackends, onRecordingError, pauseRecording } from '@/services/ipc'
 import { recordDiagEvent } from '@/lib/frontendDiag'
 import { useAppStore } from '@/state'
 import { useTranslatePageStore } from '@/stores/translatePageStore'
@@ -109,6 +109,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useTranscripts()
   // 录音状态全局同步（切页面后指示条/状态不丢；录音页仍负责保存与跳转）
   useRecordingStateSync()
+  useEffect(() => {
+    const requestStop = async () => {
+      const state = useAppStore.getState()
+      if (!state.isRecording || state.isProcessing || state.stopPrompt) return
+      try {
+        if (!state.isPaused) await pauseRecording()
+        useAppStore.setState({ stopPrompt: true })
+        if (pathname !== '/') router.push('/')
+      } catch (error) {
+        toast.error(t.recActionFailed, { description: String(error) })
+      }
+    }
+    window.addEventListener('request-recording-stop', requestStop)
+    return () => window.removeEventListener('request-recording-stop', requestStop)
+  }, [pathname, router, t])
   // 识别链路状态（2026-09-29）：识别因积分不足等原因停止后，界面必须看得出来
   // （此前胶囊一直显示「实时转写中」，用户以为还在识别）
   useTranscriptionStatus()

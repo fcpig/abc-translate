@@ -116,6 +116,9 @@ export function useRecorder() {
         setRecording(false)
         setPaused(false)
         setProcessing(false)
+        if (payload.status === 'discarded' || payload.status === 'discard_failed') {
+          return
+        }
         if (payload.folder_path) setMeetingFolderPath(payload.folder_path)
 
         // 清屏仅影响展示。历史以 Rust 已提交的录音为准。
@@ -258,7 +261,7 @@ export function useRecorder() {
     [setProcessing, setAsrModelStatus, setMeetingName, clearTranscripts, setRecording]
   )
 
-  const stopRecording = useCallback(async () => {
+  const stopRecording = useCallback(async (discard: boolean) => {
     clearStopFallback()
     recordDiagEvent('stop_clicked')
     // 硬兜底定时器必须在 await **之前**启动（2026-10-16，A2/C8 —— P1-③ 第 4 项）：
@@ -269,15 +272,11 @@ export function useRecorder() {
       stopFallbackRef.current = null
       // 只提示，不解除 processing：后端仍在 stopping/saving 时禁止重复停止或新录音。
       recordDiagEvent('stop_fallback_fired')
-      toast.warning(tRef.current.recStopStillSaving, { duration: 8000 })
+      toast.warning(discard ? tRef.current.recDiscarding : tRef.current.recStopStillSaving, { duration: 8000 })
     }, 15000)
     try {
       setProcessing(true)
-      // 停止录音不需要保存路径（数据由 Rust 侧落盘到会议目录）。
-      // 这里**必须**传空串：旧代码传 POSIX 占位符 '/dev/null'，在 Windows 上它是
-      // 「驱动器相对路径」，Rust 侧取 parent() 得到 `\dev` → 每次停止录音都会在盘根
-      // 创建多余的 C:\dev 目录（盘根不可写时还会让已经成功的停止动作报错）。
-      await ipcStopRecording('')
+      await ipcStopRecording(discard)
       setAsrModelStatus('idle')
       // 正常路径由 recording-stopped 事件清定时器（这里不再补第二个 15s 定时器）
     } catch (e) {

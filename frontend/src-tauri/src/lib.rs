@@ -133,7 +133,8 @@ static AUDIO_TEST_LANGUAGE_OVERRIDE: std::sync::LazyLock<StdMutex<Option<String>
 
 #[derive(Debug, Deserialize)]
 struct RecordingArgs {
-    save_path: String,
+    #[serde(default)]
+    discard: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -238,7 +239,7 @@ async fn stop_recording<R: Runtime>(app: AppHandle<R>, args: RecordingArgs) -> R
     match audio::recording_commands::stop_recording(
         app.clone(),
         audio::recording_commands::RecordingArgs {
-            save_path: args.save_path.clone(),
+            discard: args.discard,
         },
     )
     .await
@@ -254,36 +255,6 @@ async fn stop_recording<R: Runtime>(app: AppHandle<R>, args: RecordingArgs) -> R
             }
             tray::update_tray_menu(&app);
             subtitle_overlay::clear_subtitle_segments_internal();
-
-            // 仅当调用方真的给了「可写路径」时才补建父目录。
-            //
-            // 前端正常路径（应用内部落盘）不需要这个参数，新前端传空串；
-            // 历史版本传的是 POSIX 占位符 "/dev/null" —— 它在 Windows 上没有盘符，
-            // 属于「驱动器相对路径」，parent() 会得到 `\dev`，于是每次停止录音都会在
-            // 盘根创建出多余的 C:\dev 目录；盘根不可写（受管终端/只读盘）时还会让
-            // **已经成功结束的停止录音**返回 Err，前端弹出假的「停止录音失败」。
-            // 占位符与无盘符的根相对路径一律跳过（macOS 上 /dev 恰好存在，所以这个
-            // bug 在本机开发时完全看不出来）。
-            let save_path = args.save_path.trim();
-            let placeholder = save_path.is_empty()
-                || save_path == "/dev/null"
-                || save_path.eq_ignore_ascii_case("nul");
-            if !placeholder {
-                if let Some(parent) = std::path::Path::new(save_path).parent() {
-                    #[cfg(target_os = "windows")]
-                    let creatable = parent.is_absolute();
-                    #[cfg(not(target_os = "windows"))]
-                    let creatable = true;
-                    if creatable && !parent.as_os_str().is_empty() && !parent.exists() {
-                        log_info!("Creating directory: {:?}", parent);
-                        if let Err(e) = std::fs::create_dir_all(parent) {
-                            let err_msg = format!("Failed to create save directory: {}", e);
-                            log_error!("{}", err_msg);
-                            return Err(err_msg);
-                        }
-                    }
-                }
-            }
 
             let notification_manager_state = app.state::<NotificationManagerState<R>>();
             if let Err(e) = notifications::commands::show_recording_stopped_notification(
@@ -535,6 +506,9 @@ async fn focus_main_window<R: Runtime>(app: AppHandle<R>) -> Result<(), String> 
     if let Some(window) = app.get_webview_window("main") {
         if let Err(e) = window.show() {
             return Err(format!("Failed to show main window: {}", e));
+        }
+        if window.is_minimized().map_err(|e| e.to_string())? {
+            window.unminimize().map_err(|e| e.to_string())?;
         }
         if let Err(e) = window.set_focus() {
             return Err(format!("Failed to focus main window: {}", e));
@@ -1379,7 +1353,7 @@ pub fn run() {
                                 let mut stop_task = tauri::async_runtime::spawn(stop_recording(
                                     app_for_exit.clone(),
                                     RecordingArgs {
-                                        save_path: String::new(),
+                                        discard: false,
                                     },
                                 ));
                                 match tokio::time::timeout_at(deadline, &mut stop_task).await {
@@ -1559,7 +1533,7 @@ pub fn run() {
                 use crate::database::repositories::setting::SettingsRepository;
                 let app_state = _app.state::<state::AppState>();
                 let pool = app_state.db_manager.pool();
-                let (saved_engine, saved_lang, saved_home, saved_flow_pause) =
+                let (saved_engine, saved_lang, saved_home) =
                     tauri::async_runtime::block_on(async {
                         let engine = SettingsRepository::get(pool, "translation.engine")
                             .await
@@ -1573,11 +1547,6 @@ pub fn run() {
                             .await
                             .ok()
                             .flatten();
-                        let flow_pause =
-                            SettingsRepository::get(pool, "transcript.flow_pause_secs")
-                                .await
-                                .ok()
-                                .flatten();
                         //  summary.api_config 读入内存缓存：翻译引擎 custom-api 的
                         // 合法性校验（current_engine）是同步路径，只读缓存不查库
                         let summary_cfg =
@@ -1589,7 +1558,7 @@ pub fn run() {
                                     serde_json::from_str::<summary::SummaryApiConfig>(&json).ok()
                                 });
                         summary::config::set_cached_config(summary_cfg);
-                        (engine, lang, home, flow_pause)
+                        (engine, lang, home)
                     });
                 if let Some(engine) = saved_engine
                     .filter(|e| matches!(e.as_str(), "opus" | "hymt2"))
@@ -1617,12 +1586,6 @@ pub fn run() {
                         };
                     if let Ok(mut guard) = translation::TARGET_LANG.lock() {
                         *guard = migrated;
-                    }
-                }
-                // 流式停顿分段阈值（秒）：读不到/非法值保持默认 10
-                if let Some(v) = saved_flow_pause.and_then(|s| s.parse::<u64>().ok()) {
-                    if matches!(v, 5 | 10 | 20) {
-                        audio::transcription::flow::set_flow_pause_break_secs(v);
                     }
                 }
             }
@@ -1745,6 +1708,7 @@ pub fn run() {
             api::api_get_settings,
             api::api_save_setting,
             api::open_recording_folder,
+            api::open_export_folder,
             api::open_external_url,
             audio::recording_preferences::get_recording_preferences,
             audio::recording_preferences::set_recording_preferences,
@@ -1762,8 +1726,6 @@ pub fn run() {
             translation::commands::get_translation_enabled,
             translation::commands::set_translation_target_lang,
             translation::commands::get_translation_target_lang,
-            audio::transcription::flow::set_flow_pause_secs,
-            audio::transcription::flow::get_flow_pause_secs,
             translation::commands::set_translation_home_lang,
             translation::commands::get_translation_home_lang,
             translation::commands::set_translation_engine,

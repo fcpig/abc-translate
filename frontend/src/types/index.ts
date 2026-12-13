@@ -170,14 +170,6 @@ export interface MergedRecordingResult {
   status?: string | null
 }
 
-export interface SearchTranscriptResult {
-  id: string
-  recording_id: string
-  title: string
-  text: string
-  start_ms: number
-}
-
 // ── 导入 / 重新转写 ───────────────────────────────────────────────────────────
 
 export interface AudioFileInfo {

@@ -2,6 +2,11 @@ import type { Language } from '../languages'
 
 /** 录音页文案：控制面板、录音设置弹窗、录音 hooks 的提示语。 */
 export interface RecorderMessages {
+  recSaveQuestion: string
+  recSaveChoiceHint: string
+  recDontSave: string
+  recDiscarding: string
+  recDiscardFailed: string
   recStop: string
   /** 停止收尾中的按钮文案（正在保存…，2026-10-16） */
   recStopSaving: string
@@ -291,6 +296,11 @@ function asrWarningText(
 export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
   en: {
     recStop: 'Stop Recording',
+    recSaveQuestion: "Save this recording?",
+    recSaveChoiceHint: "Recording is paused. Saving keeps the audio and transcript in History. If you don’t save, both will be deleted permanently.",
+    recDontSave: "Don’t save",
+    recDiscarding: "Discarding…",
+    recDiscardFailed: "Could not fully remove the recording",
     recStopSaving: 'Saving…',
     recStopStillSaving: 'Still finishing up (transcripts/translations may need a moment). Please wait and do not close the app.',
     recStopTranslations: 'Finishing translations — normal cleanup, not stalled…',
@@ -343,9 +353,9 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recAudioDevices: 'Audio Devices',
     recOpenSoundTitle: 'Open system sound settings',
     recSourceHint: 'Records both system playback and microphone input',
-    recNoModelTitle: 'Default speech model is missing',
+    recNoModelTitle: "Recording models missing",
     recNoModelLink: 'Open model settings',
-    recNoModelPost: 'Download X-ASR in Settings → Local models to start recording.',
+    recNoModelPost: "Install both speech recognition and translation models before recording.",
     recPaused: 'Paused',
     recMicShort: 'Mic',
     recSysShort: 'Sys',
@@ -471,6 +481,11 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
   },
   zh: {
     recStop: '停止录音',
+    recSaveQuestion: "保存此次录音吗？",
+    recSaveChoiceHint: "录音已暂停。保存后可在历史记录中查看音频和文字。选择“不保存”将删除本次音频和文字，无法恢复。",
+    recDontSave: "不保存",
+    recDiscarding: "正在清理本次录音…",
+    recDiscardFailed: "本次录音未能完全清理",
     recStopSaving: '保存中…',
     recStopStillSaving: '仍在保存录音（转写收尾/补译可能需要一会儿）。请稍候，不要关闭应用。',
     recStopTranslations: '正在完成翻译（正常收尾，并非卡死）…',
@@ -523,9 +538,9 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recAudioDevices: '音频设备',
     recOpenSoundTitle: '打开系统声音设置',
     recSourceHint: '同时录制系统播放和麦克风输入的音频',
-    recNoModelTitle: '尚未安装默认语音识别模型',
+    recNoModelTitle: "录音所需模型尚未就绪",
     recNoModelLink: '打开模型设置',
-    recNoModelPost: '请到「设置 → 本地模型」下载 X-ASR，完成后即可录音。',
+    recNoModelPost: "请先安装语音识别和翻译模型，再开始录音。",
     recPaused: '已暂停',
     recMicShort: '麦',
     recSysShort: '系',
@@ -651,6 +666,11 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
   },
   'zh-Hant': {
     recStop: '停止錄音',
+    recSaveQuestion: "儲存此次錄音嗎？",
+    recSaveChoiceHint: "錄音已暫停。儲存後可在歷史記錄中查看音訊和文字。選擇「不儲存」將永久刪除本次音訊和文字。",
+    recDontSave: "不儲存",
+    recDiscarding: "正在清理本次錄音…",
+    recDiscardFailed: "本次錄音未能完全清理",
     recStopSaving: '儲存中…',
     recStopStillSaving: '仍在儲存錄音（轉寫收尾/補譯可能需要一會兒）。請稍候，不要關閉應用。',
     recStopTranslations: '正在完成翻譯（正常收尾，並非卡住）…',
@@ -703,9 +723,9 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recAudioDevices: '音訊裝置',
     recOpenSoundTitle: '開啟系統聲音設定',
     recSourceHint: '同時錄製系統播放和麥克風輸入的音訊',
-    recNoModelTitle: '尚未安裝預設語音識別模型',
+    recNoModelTitle: "錄音所需模型尚未就緒",
     recNoModelLink: '開啟模型設定',
-    recNoModelPost: '請到「設定 → 本地模型」下載 X-ASR，完成後即可錄音。',
+    recNoModelPost: "請先安裝語音辨識與翻譯模型，再開始錄音。",
     recPaused: '已暫停',
     recMicShort: '麥',
     recSysShort: '系',
@@ -830,6 +850,11 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
   },
   ko: {
     recStop: '녹음 중지',
+    recSaveQuestion: "이 녹음을 저장할까요?",
+    recSaveChoiceHint: "녹음이 일시 중지되었습니다. 저장하면 기록에서 오디오와 텍스트를 확인할 수 있습니다. 저장하지 않으면 모두 영구 삭제됩니다.",
+    recDontSave: "저장 안 함",
+    recDiscarding: "녹음 삭제 중…",
+    recDiscardFailed: "녹음을 완전히 삭제하지 못했습니다",
     recStopSaving: '저장 중…',
     recStopStillSaving: '아직 저장 중입니다(전사 마무리/재번역에 시간이 걸릴 수 있습니다). 잠시만 기다려 주세요. 앱을 닫지 마세요.',
     recStopTranslations: '번역을 마무리하는 중입니다(정상 종료 작업이며 멈춘 것이 아닙니다)…',
@@ -882,9 +907,9 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recAudioDevices: '오디오 기기',
     recOpenSoundTitle: '시스템 소리 설정 열기',
     recSourceHint: '시스템 재생 음성과 마이크 입력을 함께 녹음합니다',
-    recNoModelTitle: '기본 음성 인식 모델이 설치되어 있지 않습니다',
+    recNoModelTitle: "녹음 모델 준비 필요",
     recNoModelLink: '모델 설정 열기',
-    recNoModelPost: '설정 → 로컬 모델에서 X-ASR을 다운로드하면 녹음할 수 있습니다.',
+    recNoModelPost: "녹음 전에 음성 인식과 번역 모델을 모두 설치하세요.",
     recPaused: '일시 정지됨',
     recMicShort: 'Mic',
     recSysShort: 'Sys',
@@ -1010,6 +1035,11 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
   },
   ja: {
     recStop: '録音停止',
+    recSaveQuestion: "今回の録音を保存しますか？",
+    recSaveChoiceHint: "録音は一時停止中です。保存すると履歴から音声とテキストを確認できます。保存しない場合は両方とも完全に削除されます。",
+    recDontSave: "保存しない",
+    recDiscarding: "録音を削除中…",
+    recDiscardFailed: "録音を完全に削除できませんでした",
     recStopSaving: '保存中…',
     recStopStillSaving: '保存処理中です（文字起こしの締めくくりに少し時間がかかります）。アプリを閉じずにお待ちください。',
     recStopTranslations: '翻訳を完了しています（正常な終了処理で、停止しているわけではありません）…',
@@ -1062,9 +1092,9 @@ export const RECORDER_MESSAGES: Record<Language, RecorderMessages> = {
     recAudioDevices: 'オーディオデバイス',
     recOpenSoundTitle: 'システムのサウンド設定を開く',
     recSourceHint: 'システム再生音とマイク入力を同時に録音します',
-    recNoModelTitle: '既定の音声認識モデルがインストールされていません',
+    recNoModelTitle: "録音モデルの準備が必要です",
     recNoModelLink: 'モデル設定を開く',
-    recNoModelPost: '設定 → ローカルモデルで X-ASR をダウンロードすると、録音を開始できます。',
+    recNoModelPost: "録音前に音声認識と翻訳の両方のモデルをインストールしてください。",
     recPaused: '一時停止中',
     recMicShort: 'Mic',
     recSysShort: 'Sys',

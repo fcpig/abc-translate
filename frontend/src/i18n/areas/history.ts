@@ -17,9 +17,6 @@ export interface HistoryMessages {
   histEditTitle: string
   histTitleSaved: string
   histSaveTitleFailed: string
-  histDeleteConfirm: string
-  histDeleted: string
-  histDeleteFailed: string
   histRetranscribe: string
   histRetranscribing: string
   histRetranscribeModelTitle: string
@@ -80,6 +77,9 @@ export interface HistoryMessages {
   histOfflineEmptyHint: string
   histPendingTitle: string
   histPendingHint: string
+  histFindText: string
+  histClearSearch: string
+  histNoMatches: string
   histTranscriptEmpty: string
   histDoubleClickEdit: string
   /** 历史录音播放器与时间轴联动 */
@@ -99,7 +99,7 @@ export interface HistoryMessages {
   histExported: string
   histExportFailed: string
   histExporting: string
-  histExportFormat: string
+  histBilingualTxt: string
   histImportAudio: string
   histImporting: string
   histImportDone: string
@@ -138,13 +138,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histEditTitle: 'Edit title',
     histTitleSaved: 'Title saved',
     histSaveTitleFailed: 'Failed to save title',
-    histDeleteConfirm: 'Remove "{title}" from history? Audio and transcript files will remain on disk.',
-    histDeleted: 'Deleted',
-    histDeleteFailed: 'Failed to delete',
-    histRetranscribe: 'Offline Recognition',
+    histRetranscribe: "Transcribe again",
     histRetranscribing: 'Transcribing…',
     histRetranscribeModelTitle: 'Choose a model for offline recognition',
-    histOfflineAsrModelLabel: 'Offline speech recognition model',
+    histOfflineAsrModelLabel: "Recognition model",
     histRealtimeEngineLabel: 'Live engine',
     histAudioDurationLabel: 'Audio length',
     histAsrElapsedLabel: 'Recognition time',
@@ -184,7 +181,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histOfflineEmptyTitle: 'No offline results yet',
     histOfflineEmptyHint: 'Click "Offline Recognition" above to generate offline results.',
     histPendingTitle: 'Not transcribed yet',
-    histPendingHint: 'This recording was imported from audio and has not been transcribed. Click "Offline Recognition" above to start.',
+    histPendingHint: "Select “Transcribe again” to transcribe this audio.",
+    histFindText: 'Search original and translation',
+    histClearSearch: 'Clear search',
+    histNoMatches: 'No matches. Try another word.',
     histTranscriptEmpty: 'No transcript yet',
     histDoubleClickEdit: 'Double-click to edit',
     histAudioLoading: 'Loading recording…',
@@ -203,7 +203,7 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histExported: 'Exported: {path}',
     histExportFailed: 'Export failed',
     histExporting: 'Exporting…',
-    histExportFormat: 'Export {format}',
+    histBilingualTxt: 'Bilingual TXT',
     histImportAudio: 'Import audio',
     histImporting: 'Importing…',
     histImportDone: 'Import complete: {title}',
@@ -240,17 +240,14 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histEditTitle: '编辑标题',
     histTitleSaved: '标题已保存',
     histSaveTitleFailed: '保存标题失败',
-    histDeleteConfirm: '从历史中移除「{title}」？本地音频和转写文件会保留。',
-    histDeleted: '已删除',
-    histDeleteFailed: '删除失败',
-    histRetranscribe: '离线识别',
+    histRetranscribe: "重新识别",
     histRetranscribing: '识别中…',
     histRetranscribeModelTitle: '选择用于离线识别的模型',
-    histOfflineAsrModelLabel: '离线语音识别模型',
+    histOfflineAsrModelLabel: "识别模型",
     histRealtimeEngineLabel: '实时引擎',
     histAudioDurationLabel: '音频时长',
     histAsrElapsedLabel: '识别耗时',
-    histRetranscribeOtherBusy: '另一条录音正在离线识别中',
+    histRetranscribeOtherBusy: '正在识别另一条录音',
     histCopyTranscript: '复制文本',
     histCopyTranscriptHint: '复制本 tab 的语音识别结果',
     histCopyTranscriptDone: '已复制识别结果',
@@ -286,7 +283,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histOfflineEmptyTitle: '暂无离线识别结果',
     histOfflineEmptyHint: '点击上方「离线识别」生成离线识别结果。',
     histPendingTitle: '尚未转写',
-    histPendingHint: '该录音由音频导入，尚未转写。点击上方「离线识别」开始识别。',
+    histPendingHint: "点击上方「重新识别」，为这段音频生成文字。",
+    histFindText: '搜索原文和译文',
+    histClearSearch: '清除搜索',
+    histNoMatches: '没有匹配的片段，试试其他关键词。',
     histTranscriptEmpty: '暂无转写内容',
     histDoubleClickEdit: '双击编辑',
     histAudioLoading: '正在加载录音…',
@@ -305,7 +305,7 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histExported: '已导出：{path}',
     histExportFailed: '导出失败',
     histExporting: '导出中…',
-    histExportFormat: '导出 {format}',
+    histBilingualTxt: '双语文本 TXT',
     histImportAudio: '导入音频',
     histImporting: '导入中…',
     histImportDone: '导入完成：{title}',
@@ -342,13 +342,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histEditTitle: '編輯標題',
     histTitleSaved: '標題已儲存',
     histSaveTitleFailed: '儲存標題失敗',
-    histDeleteConfirm: '從歷史中移除「{title}」？本機音訊和轉寫檔案會保留。',
-    histDeleted: '已刪除',
-    histDeleteFailed: '刪除失敗',
-    histRetranscribe: '離線識別',
+    histRetranscribe: "重新辨識",
     histRetranscribing: '識別中…',
     histRetranscribeModelTitle: '選擇用於離線識別的模型',
-    histOfflineAsrModelLabel: '離線語音識別模型',
+    histOfflineAsrModelLabel: "辨識模型",
     histRealtimeEngineLabel: '即時引擎',
     histAudioDurationLabel: '音訊時長',
     histAsrElapsedLabel: '識別耗時',
@@ -388,7 +385,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histOfflineEmptyTitle: '暫無離線識別結果',
     histOfflineEmptyHint: '點選上方「離線識別」生成離線識別結果。',
     histPendingTitle: '尚未轉寫',
-    histPendingHint: '該錄音由音訊匯入，尚未轉寫。點選上方「離線識別」開始識別。',
+    histPendingHint: "點選上方「重新辨識」即可將音訊轉為文字。",
+    histFindText: '搜尋原文和譯文',
+    histClearSearch: '清除搜尋',
+    histNoMatches: '找不到相符的片段，請試試其他關鍵字。',
     histTranscriptEmpty: '暫無轉寫內容',
     histDoubleClickEdit: '雙擊編輯',
     histAudioLoading: '正在載入錄音…',
@@ -407,7 +407,7 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histExported: '已匯出：{path}',
     histExportFailed: '匯出失敗',
     histExporting: '匯出中…',
-    histExportFormat: '匯出 {format}',
+    histBilingualTxt: '雙語文字 TXT',
     histImportAudio: '匯入音訊',
     histImporting: '匯入中…',
     histImportDone: '匯入完成：{title}',
@@ -444,13 +444,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histEditTitle: '제목 편집',
     histTitleSaved: '제목이 저장되었습니다',
     histSaveTitleFailed: '제목을 저장하지 못했습니다',
-    histDeleteConfirm: '기록에서 "{title}"을(를) 삭제할까요? 오디오와 전사 파일은 디스크에 남습니다.',
-    histDeleted: '삭제되었습니다',
-    histDeleteFailed: '삭제하지 못했습니다',
-    histRetranscribe: '오프라인 인식',
+    histRetranscribe: "다시 인식",
     histRetranscribing: '인식 중…',
     histRetranscribeModelTitle: '오프라인 인식에 사용할 모델 선택',
-    histOfflineAsrModelLabel: '오프라인 음성 인식 모델',
+    histOfflineAsrModelLabel: "인식 모델",
     histRealtimeEngineLabel: '실시간 엔진',
     histAudioDurationLabel: '오디오 길이',
     histAsrElapsedLabel: '인식 소요 시간',
@@ -490,7 +487,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histOfflineEmptyTitle: '오프라인 인식 결과가 없습니다',
     histOfflineEmptyHint: '위의 "오프라인 인식"을 클릭해 오프라인 인식 결과를 생성하세요.',
     histPendingTitle: '아직 받아쓰기되지 않았습니다',
-    histPendingHint: '오디오 파일을 가져와 만든 녹음으로, 아직 받아쓰기되지 않았습니다. 위의 "오프라인 인식"을 클릭해 시작하세요.',
+    histPendingHint: "위의 “다시 인식”을 선택해 오디오를 텍스트로 변환하세요.",
+    histFindText: '원문 및 번역 검색',
+    histClearSearch: '검색 지우기',
+    histNoMatches: '일치하는 구간이 없습니다. 다른 단어를 검색해 보세요.',
     histTranscriptEmpty: '받아쓰기 내용이 없습니다',
     histDoubleClickEdit: '더블 클릭하여 편집',
     histAudioLoading: '녹음을 불러오는 중…',
@@ -509,7 +509,7 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histExported: '내보내기 완료: {path}',
     histExportFailed: '내보내기에 실패했습니다',
     histExporting: '내보내는 중…',
-    histExportFormat: '{format} 내보내기',
+    histBilingualTxt: '이중 언어 TXT',
     histImportAudio: '오디오 가져오기',
     histImporting: '가져오는 중…',
     histImportDone: '가져오기 완료: {title}',
@@ -546,13 +546,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histEditTitle: 'タイトルを編集',
     histTitleSaved: 'タイトルを保存しました',
     histSaveTitleFailed: 'タイトルを保存できませんでした',
-    histDeleteConfirm: '履歴から「{title}」を削除しますか？音声と文字起こしファイルは端末に残ります。',
-    histDeleted: '削除しました',
-    histDeleteFailed: '削除できませんでした',
-    histRetranscribe: 'オフライン認識',
+    histRetranscribe: "再認識",
     histRetranscribing: '認識中…',
     histRetranscribeModelTitle: 'オフライン認識に使用するモデルを選択',
-    histOfflineAsrModelLabel: 'オフライン音声認識モデル',
+    histOfflineAsrModelLabel: "認識モデル",
     histRealtimeEngineLabel: 'リアルタイムエンジン',
     histAudioDurationLabel: '音声の長さ',
     histAsrElapsedLabel: '認識にかかった時間',
@@ -592,7 +589,10 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histOfflineEmptyTitle: 'オフライン認識の結果はまだありません',
     histOfflineEmptyHint: '上の「オフライン認識」をクリックすると、オフライン認識の結果を生成します。',
     histPendingTitle: 'まだ文字起こしされていません',
-    histPendingHint: 'この録音は音声のインポートで作成されたため、まだ文字起こしされていません。上の「オフライン認識」をクリックして開始してください。',
+    histPendingHint: "上の「再認識」を押すと音声を文字に変換します。",
+    histFindText: '原文と訳文を検索',
+    histClearSearch: '検索をクリア',
+    histNoMatches: '一致する箇所がありません。別の単語を試してください。',
     histTranscriptEmpty: '文字起こし内容はまだありません',
     histDoubleClickEdit: 'ダブルクリックで編集',
     histAudioLoading: '録音を読み込んでいます…',
@@ -611,7 +611,7 @@ export const HISTORY_MESSAGES: Record<Language, HistoryMessages> = {
     histExported: 'エクスポートしました: {path}',
     histExportFailed: 'エクスポートに失敗しました',
     histExporting: 'エクスポート中…',
-    histExportFormat: '{format} をエクスポート',
+    histBilingualTxt: '二言語 TXT',
     histImportAudio: '音声をインポート',
     histImporting: 'インポート中…',
     histImportDone: 'インポート完了: {title}',

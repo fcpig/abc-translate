@@ -717,6 +717,22 @@ impl RecordingSaver {
         }
     }
 
+    /// Only the current, uncommitted session may be discarded.
+    pub async fn discard(&mut self) -> Result<(), String> {
+        if let Some(mut writer) = self.transcript_writer.take() {
+            writer.shutdown();
+        }
+        self.abort_audio_writer().await?;
+        if let Some(folder) = self.meeting_folder.as_ref() {
+            if !folder.join(".history-pending").is_file() || folder.is_symlink() {
+                return Err("Cannot verify the current recording directory".into());
+            }
+            tokio::fs::remove_dir_all(folder).await.map_err(|e| e.to_string())?;
+            self.meeting_folder = None;
+        }
+        Ok(())
+    }
+
     /// 文本、音频、metadata 分阶段提交；音频失败不能把文本一起拖丢。
     pub async fn stop_and_save<R: Runtime>(
         &mut self,
@@ -1037,6 +1053,22 @@ mod audio_writer_tests {
         saver.ffmpeg_for_test = Some(program);
         let sender = saver.start_accumulation(true, base.to_path_buf()).unwrap();
         (saver, sender)
+    }
+
+    #[tokio::test]
+    async fn discard_only_removes_pending_recording() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut saver, sender) = start_saver(temp.path(), PathBuf::from("unused"));
+        let folder = saver.meeting_folder.clone().unwrap();
+        let marker = folder.join(".history-pending");
+        std::fs::remove_file(&marker).unwrap();
+        assert!(saver.discard().await.is_err());
+        assert!(folder.is_dir());
+        drop(sender);
+        std::fs::write(marker, b"").unwrap();
+        saver.discard().await.unwrap();
+        assert!(!folder.exists());
+        assert!(temp.path().is_dir());
     }
 
     #[tokio::test]

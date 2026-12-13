@@ -4,6 +4,7 @@ import type { TranscriptSegment, ModelInfo, DefaultDevicesInfo, TranslateTargetL
 interface AppState {
   isRecording: boolean
   isPaused: boolean
+  stopPrompt: boolean
   isProcessing: boolean
   shutdownProgress: number | null
   shutdownStage: string | null
@@ -86,6 +87,7 @@ interface AppState {
 const initialState = {
   isRecording: false,
   isPaused: false,
+  stopPrompt: false,
   isProcessing: false,
   shutdownProgress: null,
   shutdownStage: null,

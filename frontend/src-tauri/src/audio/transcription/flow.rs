@@ -29,42 +29,8 @@ static FLOW_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 /// 段落 id 全局递增（跨管线实例唯一：热切换引擎新建管线时段落不撞号）。
 static FLOW_PARAGRAPH_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// 停顿分段阈值（秒）：连续静音达到该时长后，下一处新文本开新段。默认 10s，
-/// 设置页可选 5/10/20，持久化在 settings 表 transcript.flow_pause_secs。
-static FLOW_PAUSE_BREAK_SECS: AtomicU64 = AtomicU64::new(10);
-
-pub fn flow_pause_break_secs() -> u64 {
-    FLOW_PAUSE_BREAK_SECS.load(Ordering::SeqCst)
-}
-
-pub fn set_flow_pause_break_secs(v: u64) {
-    FLOW_PAUSE_BREAK_SECS.store(v.clamp(3, 120), Ordering::SeqCst);
-}
-
-#[tauri::command]
-pub fn get_flow_pause_secs() -> u64 {
-    flow_pause_break_secs()
-}
-
-/// 设置停顿分段阈值（5/10/20 秒），持久化到 settings 表，启动时读回。
-#[tauri::command]
-pub async fn set_flow_pause_secs(
-    state: tauri::State<'_, crate::state::AppState>,
-    secs: u64,
-) -> Result<(), String> {
-    if !matches!(secs, 5 | 10 | 20) {
-        return Err(format!("不支持的停顿分段阈值: {}（可选 5/10/20 秒）", secs));
-    }
-    set_flow_pause_break_secs(secs);
-    crate::database::repositories::setting::SettingsRepository::set(
-        state.db_manager.pool(),
-        "transcript.flow_pause_secs",
-        &secs.to_string(),
-    )
-    .await
-    .map_err(|e| format!("保存停顿分段设置失败: {}", e))?;
-    Ok(())
-}
+/// Continuous silence before the next text starts a new paragraph.
+const FLOW_PAUSE_BREAK_SECS: f64 = 10.0;
 
 pub fn reset_flow_sequence() {
     FLOW_SEQUENCE.store(0, Ordering::SeqCst);
@@ -461,7 +427,7 @@ impl FlowPipeline {
         }
 
         // 停顿分段挂起：连续静音 ≥ 阈值，下一处新文本开新段
-        if silence >= flow_pause_break_secs() as f64 && self.paragraph_has_content {
+        if silence >= FLOW_PAUSE_BREAK_SECS && self.paragraph_has_content {
             self.pending_break = true;
         }
     }

@@ -469,6 +469,10 @@ impl RecordingManager {
         Ok(outcome)
     }
 
+    pub async fn discard_recording(&mut self) -> Result<(), String> {
+        self.recording_saver.discard().await
+    }
+
     pub(crate) fn audio_cancellation_token(&self) -> Option<tokio_util::sync::CancellationToken> {
         self.recording_saver.audio_cancellation_token()
     }

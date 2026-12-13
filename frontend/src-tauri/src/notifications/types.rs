@@ -134,7 +134,7 @@ impl Notification {
     pub fn recording_stopped() -> Self {
         Notification::new(
             "ABC Translate",
-            "Recording has been stopped and saved",
+            "Recording has stopped",
             NotificationType::RecordingStopped,
         )
         .with_priority(NotificationPriority::Normal)

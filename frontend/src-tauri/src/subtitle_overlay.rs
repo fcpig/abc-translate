@@ -298,6 +298,61 @@ async fn get_or_create_window<R: Runtime>(
     Ok(window)
 }
 
+#[cfg(not(target_os = "macos"))]
+async fn apply_pin<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    enabled: bool,
+) -> Result<(), String> {
+    // Windows hide/show 后同值调用可能被 tao 跳过，强制刷新层级。
+    if enabled {
+        window.set_always_on_top(false).map_err(|e| e.to_string())?;
+    }
+    window.set_always_on_top(enabled).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+async fn apply_pin<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    enabled: bool,
+) -> Result<(), String> {
+    use objc::{msg_send, runtime::Object, sel, sel_impl};
+
+    // 普通 floating 层级只在当前 Space 有效。同步更新层级和全屏辅助窗口行为。
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let overlay = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let result = overlay
+                .ns_window()
+                .map(|ptr| {
+                    const JOIN_ALL_SPACES: usize = 1 << 0;
+                    const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+                    const STATUS_WINDOW_LEVEL: isize = 25;
+                    let mask = JOIN_ALL_SPACES | FULL_SCREEN_AUXILIARY;
+                    let level = if enabled { STATUS_WINDOW_LEVEL } else { 0 };
+                    // SAFETY: 在 AppKit 主线程获取并使用当前字幕窗的 NSWindow，不跨线程传递指针。
+                    unsafe {
+                        let ns = ptr.cast::<Object>();
+                        let current: usize = msg_send![ns, collectionBehavior];
+                        let behavior = if enabled {
+                            current | mask
+                        } else {
+                            current & !mask
+                        };
+                        let _: () = msg_send![ns, setCollectionBehavior: behavior];
+                        let _: () = msg_send![ns, setLevel: level];
+                        if enabled {
+                            let _: () = msg_send![ns, orderFrontRegardless];
+                        }
+                    }
+                })
+                .map_err(|e| e.to_string());
+            let _ = tx.send(result);
+        })
+        .map_err(|e| e.to_string())?;
+    rx.await.map_err(|e| e.to_string())?
+}
+
 pub async fn show_subtitle_overlay_internal<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     log_info!("Showing subtitle overlay window...");
 
@@ -313,36 +368,11 @@ pub async fn show_subtitle_overlay_internal<R: Runtime>(app: &AppHandle<R>) -> R
         state.y = y;
         state.visible = true;
 
-        // 保险（2026-10-19 用户反馈「字幕被其他页面挡住」）：Windows 上窗口
-        // hide/show 后偶尔会丢失置顶层级，而 tao 的 set_always_on_top(true) 在
-        // 内部标志已是 true 时会短路、不重新调整 z-order。先关再开，强制走一次
-        // SetWindowPos(HWND_TOPMOST)；此时窗口还不可见，不会闪烁。
-        if state.always_on_top {
-            let _ = window.set_always_on_top(false);
-        }
-        if let Err(e) = window.set_always_on_top(state.always_on_top) {
-            log_warn!("Failed to apply subtitle overlay always-on-top: {}", e);
-        }
-
         window
             .show()
             .map_err(|e| format!("Failed to show subtitle overlay window: {}", e))?;
-
-        // 部分平台在 show 期间会重置层级。Windows 上同值调用会被 tao 短路，
-        // 因此仅在需要置顶时真正执行一次 false → true；关闭置顶时不做多余抬升。
-        if state.always_on_top {
-            if let Err(e) = window.set_always_on_top(false) {
-                log_warn!(
-                    "Failed to reset subtitle overlay always-on-top after show: {}",
-                    e
-                );
-            }
-            if let Err(e) = window.set_always_on_top(true) {
-                log_warn!(
-                    "Failed to reapply subtitle overlay always-on-top after show: {}",
-                    e
-                );
-            }
+        if let Err(e) = apply_pin(&window, state.always_on_top).await {
+            log_warn!("Failed to apply subtitle pin: {}", e);
         }
 
         save_state(app, &state).await;
@@ -404,8 +434,7 @@ pub async fn hide_subtitle_window<R: Runtime>(app: AppHandle<R>) -> Result<(), S
 
 #[tauri::command]
 pub async fn toggle_subtitle_window<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
-    let state = load_state(&app).await;
-    if state.visible {
+    if get_subtitle_window_state(app.clone()).await? {
         hide_subtitle_overlay_internal(&app).await?;
         Ok(false)
     } else {
@@ -416,8 +445,10 @@ pub async fn toggle_subtitle_window<R: Runtime>(app: AppHandle<R>) -> Result<boo
 
 #[tauri::command]
 pub async fn get_subtitle_window_state<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
-    let state = load_state(&app).await;
-    Ok(state.visible)
+    match app.get_webview_window(WINDOW_LABEL) {
+        Some(window) => window.is_visible().map_err(|e| e.to_string()),
+        None => Ok(false),
+    }
 }
 
 /// 是否置顶显示（悬浮窗右上角图钉的初始状态）。
@@ -437,26 +468,9 @@ pub async fn set_subtitle_overlay_always_on_top<R: Runtime>(
     let mut state = load_state(&app).await;
 
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        // 重新置顶时先关再开，确保即使 tao 内部标志已是 true，也会重新调整 z-order。
-        if enabled {
-            window
-                .set_always_on_top(false)
-                .map_err(|e| format!("Failed to reset subtitle overlay always-on-top: {}", e))?;
-            if let Err(e) = window.set_always_on_top(true) {
-                // 窗口已在前置步骤取消置顶，尽量恢复旧值，避免窗口与持久化状态不一致。
-                let rollback = window.set_always_on_top(state.always_on_top);
-                return Err(match rollback {
-                    Ok(()) => format!("Failed to set subtitle overlay always-on-top: {}", e),
-                    Err(rollback_e) => format!(
-                        "Failed to set subtitle overlay always-on-top: {}; rollback also failed: {}",
-                        e, rollback_e
-                    ),
-                });
-            }
-        } else {
-            window
-                .set_always_on_top(false)
-                .map_err(|e| format!("Failed to set subtitle overlay always-on-top: {}", e))?;
+        if let Err(e) = apply_pin(&window, enabled).await {
+            let _ = apply_pin(&window, state.always_on_top).await;
+            return Err(e);
         }
     }
 

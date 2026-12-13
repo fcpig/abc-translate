@@ -25,8 +25,19 @@ download() {
   printf '%s  %s\n' "$sha256" "$file" | shasum -a 256 --check
 }
 
-# Build the upstream FFmpeg source without optional third-party libraries.
-# AAC/MP4 recording and the built-in demuxers used for imports remain enabled.
+# Build a static encoder so MP3 export works without a Homebrew runtime.
+lame_archive="$work_dir/lame-3.100.tar.gz"
+download "https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz" \
+  ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e "$lame_archive"
+tar -xf "$lame_archive" -C "$work_dir"
+(
+  cd "$work_dir/lame-3.100"
+  CFLAGS="-O2 -std=gnu11" ./configure --build=aarch64-apple-darwin --prefix="$work_dir/lame" \
+    --disable-shared --enable-static --disable-frontend --disable-decoder
+  make -j "$(sysctl -n hw.ncpu)"
+  make install
+)
+
 ffmpeg_version=8.0.1
 ffmpeg_archive="$work_dir/ffmpeg-$ffmpeg_version.tar.xz"
 download "https://ffmpeg.org/releases/ffmpeg-$ffmpeg_version.tar.xz" \
@@ -35,7 +46,8 @@ tar -xf "$ffmpeg_archive" -C "$work_dir"
 (
   cd "$work_dir/ffmpeg-$ffmpeg_version"
   ./configure --disable-autodetect --disable-debug --disable-doc --disable-ffplay \
-    --disable-ffprobe --disable-network --disable-shared --enable-static
+    --disable-ffprobe --disable-network --disable-shared --enable-static \
+    --enable-libmp3lame --extra-cflags="-I$work_dir/lame/include" --extra-ldflags="-L$work_dir/lame/lib"
   make -j "$(sysctl -n hw.ncpu)" ffmpeg
   install -m 755 ffmpeg "$sidecars/ffmpeg-$target"
 )
@@ -97,6 +109,8 @@ grep -Fq '@rpath/libonnxruntime.1.27.0.dylib' "$work_dir/app-libraries.txt"
 "$macos/ffmpeg" -hide_banner -loglevel error -i frontend/src-tauri/example_audio.wav \
   -t 1 -c:a aac -aac_coder fast "$work_dir/sample.m4a"
 "$macos/ffmpeg" -hide_banner -loglevel error -i "$work_dir/sample.m4a" -f null -
+"$macos/ffmpeg" -hide_banner -loglevel error -i "$work_dir/sample.m4a" -c:a libmp3lame -b:a 128k "$work_dir/sample.mp3"
+"$macos/ffmpeg" -hide_banner -loglevel error -i "$work_dir/sample.mp3" -f null -
 "$macos/llama-helper" </dev/null
 
 # Verify that the packaged Sherpa library resolves and ORT exposes the API used by ort rc.10.
@@ -124,10 +138,11 @@ mkdir -p "$output" "$work_dir/disk"
 ditto "$app" "$work_dir/disk/ABC Translate.app"
 ln -s /Applications "$work_dir/disk/Applications"
 cp "$work_dir/ffmpeg-$ffmpeg_version/COPYING.LGPLv2.1" "$work_dir/disk/FFmpeg-LICENSE.txt"
-cp "$ffmpeg_archive" "$output/"
+cp "$work_dir/lame-3.100/COPYING" "$work_dir/disk/LAME-LICENSE.txt"
+cp "$ffmpeg_archive" "$lame_archive" "$output/"
 hdiutil create -ov -volname 'ABC Translate' -srcfolder "$work_dir/disk" -format UDZO "$output/$dmg"
 hdiutil verify "$output/$dmg"
 (
   cd "$output"
-  shasum -a 256 "$dmg" "ffmpeg-$ffmpeg_version.tar.xz" > SHA256SUMS.txt
+  shasum -a 256 "$dmg" "ffmpeg-$ffmpeg_version.tar.xz" "lame-3.100.tar.gz" > SHA256SUMS.txt
 )

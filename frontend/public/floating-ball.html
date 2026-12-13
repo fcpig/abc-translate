@@ -18,7 +18,6 @@
     width: 56px; height: 56px;
     border-radius: 50%;
     background: #6d3fcf;
-    box-shadow: 0 2px 8px rgba(0,0,0,.25);
     position: absolute; top: 0; left: 0;
     cursor: grab;
     display: flex; flex-direction: column;
@@ -26,7 +25,6 @@
     color: #fff;
     user-select: none; -webkit-user-select: none;
     z-index: 10;
-    transition: top 0.15s ease, left 0.15s ease;
   }
   body.expanded #ball {
     top: 52px; left: 52px;
@@ -114,18 +112,17 @@
     color: #fff; font-size: 11px;
     cursor: pointer;
     opacity: 0;
-    transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--scale, 0.5));
-    transition: opacity 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
-                transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform: translate(var(--tx, 0px), var(--ty, 0px));
+    transition: opacity 0.12s ease;
     pointer-events: none;
     z-index: 5;
-    box-shadow: 0 2px 8px rgba(0,0,0,.2);
   }
   .menu-item.visible {
     opacity: 1;
     pointer-events: auto;
   }
-  .menu-item:hover { --scale: 1.15; }
+  .menu-item:hover { filter: brightness(1.12); }
+  .menu-item svg { pointer-events: none; }
 
   /* Tooltip：固定在 160x160 窗口底部居中显示。菜单项环绕球体排布，tooltip 挂在按钮
      任一侧都可能超出小窗口被裁剪、或藏到球体（z-index 更高）后面；窗口下半区是空的，
@@ -148,7 +145,6 @@
     pointer-events: none;
     transition: opacity 0.2s, transform 0.2s;
     z-index: 100;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
   }
   .menu-item.visible:hover::after {
     opacity: 1;
@@ -162,16 +158,14 @@
   .mi-main   { background: linear-gradient(135deg, #10b981, #34d399); }
   /* 当前状态段（高亮 = 当前所处模式） */
   .mi-mute.current, .mi-unmute.current {
-    transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(1.15);
-    box-shadow: 0 0 12px rgba(0,0,0,0.35);
+    outline: 2px solid rgba(255,255,255,.85);
     z-index: 6;
   }
   /* 未录音时双段均禁用（灰） */
-  .mi-mute.disabled, .mi-unmute.disabled {
+  .mi-mute.visible.disabled, .mi-unmute.visible.disabled {
     background: #9ca3af;
     opacity: 0.4;
-    pointer-events: none;
-    box-shadow: none;
+    cursor: not-allowed;
   }
 </style>
 </head>
@@ -304,25 +298,15 @@
         var muteBtn = document.querySelector('.mi-mute');
         if (!unmuteBtn || !muteBtn) return;
 
-        if (!isRecording) {
-          // 未录音：双段均禁用（灰），不可交互
-          unmuteBtn.classList.add('disabled');
-          muteBtn.classList.add('disabled');
-          unmuteBtn.classList.remove('current');
-          muteBtn.classList.remove('current');
-        } else if (ball.classList.contains('muted')) {
-          // 当前已静音 → 绿色「开启」是可点动作，红色「静音」是当前状态（禁用）
-          unmuteBtn.classList.remove('disabled');
-          muteBtn.classList.add('disabled');
-          unmuteBtn.classList.remove('current');
-          muteBtn.classList.add('current');
-        } else {
-          // 当前未静音 → 红色「静音」是可点动作，绿色「开启」是当前状态（禁用）
-          muteBtn.classList.remove('disabled');
-          unmuteBtn.classList.add('disabled');
-          muteBtn.classList.remove('current');
-          unmuteBtn.classList.add('current');
-        }
+        var muted = ball.classList.contains('muted');
+        unmuteBtn.classList.toggle('current', isRecording && !muted);
+        muteBtn.classList.toggle('current', isRecording && muted);
+        [unmuteBtn, muteBtn].forEach(function(btn) {
+          btn.classList.toggle('disabled', !isRecording);
+          btn.dataset.tooltip = !isRecording ? '请先开始录音' :
+            (btn === muteBtn ? '麦克风静音' : '开启麦克风');
+          btn.title = btn.dataset.tooltip;
+        });
       }
 
       function setMuteState(isMuted) {
@@ -348,10 +332,6 @@
 
       // --- 初始状态查询 ---
       function syncState() {
-        tauriInvoke('is_recording').then(function(recording) {
-          setRecordingState(!!recording);
-          if (!recording) { setMuteState(false); }
-        }).catch(function() {});
         tauriInvoke('get_recording_state').then(function(state) {
           if (state && typeof state.is_recording === 'boolean') {
             setRecordingState(state.is_recording);
@@ -389,8 +369,8 @@
       // --- 状态变更事件 ---
       tauriListen('recording-started', function() {
         setRecordingState(true);
-        setMuteState(true);
         startElapsedTimer(0);
+        syncState();
       });
       tauriListen('recording-stopped', function() {
         setRecordingState(false);
@@ -426,8 +406,7 @@
       // 加载时同步一次
       syncState();
 
-      // 初始为 56×56 紧凑窗口（只有球体，无透明死区）
-      tauriInvoke('set_floating_ball_compact', { compact: true }).catch(function() {});
+      var resizeQueue = Promise.resolve();
 
       // listen 不可用时的 2s 轮询降级
       setTimeout(function() {
@@ -441,12 +420,9 @@
       var dragMoveQueued = false;
       var lastDragDelta = null;
 
-      var lastToggleTime = 0;
       function toggleMenu() {
-        var now = Date.now();
-        if (now - lastToggleTime < 400) return;
-        lastToggleTime = now;
         menuOpen = !menuOpen;
+        if (menuOpen) syncState();
         setMenuVisible(menuOpen);
       }
 
@@ -502,11 +478,20 @@
       function setMenuVisible(open) {
         // 窗口尺寸切换：紧凑 56×56（球体，无死区）vs 展开 160×160（完整菜单），
         // 避免透明区域挡住下层窗口的点击
-        tauriInvoke('set_floating_ball_compact', { compact: !open }).catch(function() {});
+        // 快速连点时按顺序调整原生窗口，避免旧的收起请求裁掉新菜单。
+        resizeQueue = resizeQueue.then(function() {
+          return tauriInvoke('set_floating_ball_compact', { compact: !open });
+        }).catch(function(err) {
+          console.error('[FloatingBall] resize failed', err);
+          if (open && menuOpen) {
+            menuOpen = false;
+            setMenuVisible(false);
+          }
+        });
         if (open) { document.body.classList.add('expanded'); }
         else { document.body.classList.remove('expanded'); }
 
-        var r = 46;
+        var r = 55;
         var count = menuItems.length;
         for (var i = 0; i < count; i++) {
           var item = menuItems[i];
@@ -517,12 +502,8 @@
             var y = Math.sin(angle) * r;
             item.style.setProperty('--tx', x + 'px');
             item.style.setProperty('--ty', y + 'px');
-            item.style.setProperty('--scale', '1');
             item.classList.add('visible');
           } else {
-            item.style.setProperty('--tx', '0px');
-            item.style.setProperty('--ty', '0px');
-            item.style.setProperty('--scale', '0.5');
             item.classList.remove('visible');
           }
         }
@@ -530,27 +511,24 @@
 
       // --- 菜单项点击 ---
       for (var i = 0; i < menuItems.length; i++) {
-        menuItems[i].addEventListener('click', function(e) {
+        menuItems[i].addEventListener('click', async function(e) {
           e.stopPropagation();
-          if (this.classList.contains('disabled')) return;
+          if (!menuOpen || this.classList.contains('disabled')) return;
           var action = this.dataset.action;
-          if (action === 'main') {
-            tauriInvoke('focus_main_window');
-          } else if (action === 'mute' || action === 'unmute') {
-            tauriInvoke('toggle_mic_mute').then(function(newState) {
-              setMuteState(!!newState);
-            }).catch(function(err) {
-              console.error('[FloatingBall] toggle_mic_mute failed:', err);
-            });
-          } else if (action === 'subtitle') {
-            tauriInvoke('toggle_subtitle_window').then(function(newState) {
-              setSubtitleState(!!newState);
-            }).catch(function(err) {
-              console.error('[FloatingBall] toggle_subtitle_window failed:', err);
-            });
-          }
           menuOpen = false;
           setMenuVisible(false);
+          try {
+            if (action === 'main') {
+              await tauriInvoke('focus_main_window');
+            } else if (action === 'subtitle') {
+              setSubtitleState(await tauriInvoke('toggle_subtitle_window'));
+            } else if (action === 'mute' || action === 'unmute') {
+              setMuteState(await tauriInvoke('set_mic_mute', { enabled: action === 'mute' }));
+            }
+          } catch (err) {
+            console.error('[FloatingBall]', action, err);
+            syncState();
+          }
         });
       }
 

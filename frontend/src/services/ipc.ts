@@ -14,7 +14,6 @@ import type {
   RecordingDetails,
   RecordingSegment,
   PaginatedSegmentsResponse,
-  SearchTranscriptResult,
   RecordingPreferences,
   AudioFileInfo,
   ImportProgress,
@@ -83,8 +82,8 @@ export async function startRecording(
   })
 }
 
-export async function stopRecording(savePath: string): Promise<void> {
-  return invoke('stop_recording', { args: { save_path: savePath } })
+export async function stopRecording(discard: boolean): Promise<void> {
+  return invoke('stop_recording', { args: { discard } })
 }
 
 export async function pauseRecording(): Promise<void> {
@@ -249,10 +248,6 @@ export async function apiGetRecordingSegments(
   })
 }
 
-export async function apiDeleteRecording(recordingId: string): Promise<void> {
-  return invoke('api_delete_recording', { recordingId, authToken: null })
-}
-
 /**
  * 合并多个录音工程：音频拼接 + 转写段按时间偏移衔接，生成一个新工程。
  * markerTemplate 为交界标记段模板（占位符 {n} {title} {time}），由 i18n 提供。
@@ -273,10 +268,6 @@ export async function apiMergeRecordings(
 
 export async function apiSaveRecordingTitle(recordingId: string, title: string): Promise<void> {
   return invoke('api_save_recording_title', { recordingId, title, authToken: null })
-}
-
-export async function apiSearchTranscripts(query: string): Promise<{ results: SearchTranscriptResult[] }> {
-  return invoke('api_search_transcripts', { query })
 }
 
 export async function apiExportRecording(
@@ -317,6 +308,10 @@ export async function getOfflineRecognitionInfo(folderPath: string): Promise<{
 /** 保存某个说话人的自定义名（空名 = 恢复默认「说话人N」）。 */
 export async function setSpeakerName(folderPath: string, speakerId: string, name: string): Promise<void> {
   return invoke('api_set_speaker_name', { folderPath, speakerId, name })
+}
+
+export async function openExportFolder(path: string): Promise<void> {
+  return invoke('open_export_folder', { path })
 }
 
 export async function openRecordingFolder(recordingId: string): Promise<void> {
@@ -822,15 +817,6 @@ export async function setTranslationTargetLang(lang: TranslateTargetLang): Promi
 
 export async function getTranslationTargetLang(): Promise<TranslateTargetLang> {
   return invoke<TranslateTargetLang>('get_translation_target_lang')
-}
-
-/** 流式分段停顿（秒）：连续静音超过该时长后转写另起一段（仅流式引擎） */
-export async function getFlowPauseSecs(): Promise<number> {
-  return invoke<number>('get_flow_pause_secs')
-}
-
-export async function setFlowPauseSecs(secs: number): Promise<void> {
-  return invoke('set_flow_pause_secs', { secs })
 }
 
 export async function setTranslationHomeLang(lang: string): Promise<void> {

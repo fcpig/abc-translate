@@ -1,11 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { getDefaultAudioDevices, openSystemSoundSettings, getFlowPauseSecs, setFlowPauseSecs, listAudioDevices, sherpaOnnxGetModels } from '@/services/ipc'
+import { getDefaultAudioDevices, openSystemSoundSettings, listAudioDevices, sherpaOnnxGetModels } from '@/services/ipc'
 import type { AudioDevice, DefaultDevicesInfo } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingsSection } from './SettingsSection'
 import { useMessages } from '@/i18n/useMessages'
 import { useAppStore } from '@/state'
@@ -13,13 +12,9 @@ import { useAsrModelOptions } from '@/components/models/AsrModelPicker'
 import { AudioTestDialog } from '@/components/recorder/AudioTestDialog'
 import { REMOTE_ASR_PLACEHOLDER } from '@/hooks/useRecorder'
 
-const FLOW_PAUSE_OPTIONS = [5, 10, 20]
-
-/** 设置页 Section 2：音频 —— 当前默认设备展示 + 系统声音设置入口 + 流式分段停顿 */
 export function AudioSection() {
   const t = useMessages()
   const [devices, setDevices] = useState<DefaultDevicesInfo>({ microphone: null, speaker: null })
-  const [flowPauseSecs, setFlowPauseSecsState] = useState<number | null>(null)
   const [testOpen, setTestOpen] = useState(false)
   const [testDevices, setTestDevices] = useState<AudioDevice[]>([])
   const [testModel, setTestModel] = useState('')
@@ -42,17 +37,7 @@ export function AudioSection() {
       // devices.microphone 渲染期抛 TypeError，整个 tab 进错误边界
       .then((d) => setDevices(d ?? { microphone: null, speaker: null }))
       .catch(() => {})
-    getFlowPauseSecs()
-      .then(setFlowPauseSecsState)
-      .catch(() => {})
   }, [])
-
-  const handleFlowPauseChange = (v: string) => {
-    const secs = Number(v)
-    const prev = flowPauseSecs
-    setFlowPauseSecsState(secs)
-    setFlowPauseSecs(secs).catch(() => setFlowPauseSecsState(prev))
-  }
 
   return (
     <SettingsSection title={t.setAudio}>
@@ -93,31 +78,6 @@ export function AudioSection() {
         onMicDeviceChange={setTestMic}
         onSystemDeviceChange={setTestSpeaker}
       />
-
-      {/* 流式分段停顿（仅流式 ASR 引擎生效） */}
-      <div className="mt-4 flex items-center gap-3">
-        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <span className="text-sm">{t.flowPauseLabel}</span>
-          <span className="text-xs text-muted-foreground">{t.flowPauseDesc}</span>
-        </div>
-        {/* value 必须始终受控：未加载时给 ''（空值占位），不能传 undefined——
-            否则 IPC 读回后 undefined → string 会触发 Radix「uncontrolled → controlled」警告 */}
-        <Select
-          value={flowPauseSecs != null ? String(flowPauseSecs) : ''}
-          onValueChange={handleFlowPauseChange}
-        >
-          <SelectTrigger className="w-28 shrink-0 h-8 text-xs">
-            <SelectValue placeholder={t.comLoading} />
-          </SelectTrigger>
-          <SelectContent>
-            {FLOW_PAUSE_OPTIONS.map((n) => (
-              <SelectItem key={n} value={String(n)} className="text-xs">
-                {t.flowPauseSecsOption.replace('{n}', String(n))}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
     </SettingsSection>
   )
 }

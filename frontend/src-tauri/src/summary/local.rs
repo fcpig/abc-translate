@@ -27,7 +27,7 @@ fn resolve_model_dir(model_id: Option<&str>) -> Result<&'static str, String> {
         }
         None => crate::model_download::SUMMARY_MODEL_IDS
             .iter()
-            .find(|id| crate::model_download::summary_model_installed(id))
+            .find(|id| crate::model_download::model_installed(id))
             .and_then(|id| crate::model_download::summary_model_dir_name(id))
             .ok_or_else(|| "本地总结模型未下载，请先在设置页下载".to_string()),
     }

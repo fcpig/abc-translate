@@ -55,8 +55,9 @@ pub fn create_meeting_folder(
         meeting_folder = base_path.join(format!("{}_{}-{:03}", sanitized_name, timestamp, millis));
     }
 
-    // Create main meeting folder
-    std::fs::create_dir_all(&meeting_folder)?;
+    // Never reuse an existing recording folder, even on a timestamp collision.
+    std::fs::create_dir_all(base_path)?;
+    std::fs::create_dir(&meeting_folder)?;
 
     // Only create .checkpoints subdirectory if requested (when auto_save is true)
     if create_checkpoints_dir {

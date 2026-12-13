@@ -19,6 +19,7 @@ import { useMessages } from '@/i18n/useMessages'
  * 避免与 importModel 的结果 toast 重复。
  */
 export const importingModels = new Set<string>()
+export const latestProgress: Record<string, ModelDownloadProgress> = {}
 
 /**
  * 模型下载/导入共享逻辑：模型列表 + 进度事件订阅 + 下载/取消/导入动作。
@@ -31,7 +32,8 @@ export function useModelDownload() {
   tRef.current = t
   const [models, setModels] = useState<DownloadableModelInfo[]>([])
   const [loading, setLoading] = useState(true)
-  const [progressMap, setProgressMap] = useState<Record<string, ModelDownloadProgress>>({})
+  const [progressMap, setProgressMap] = useState<Record<string, ModelDownloadProgress>>(() => ({ ...latestProgress }))
+  const [failures, setFailures] = useState<Record<string, string | null>>({})
   const [importingIds, setImportingIds] = useState<string[]>([])
 
   const refresh = useCallback(() => {
@@ -51,6 +53,11 @@ export function useModelDownload() {
     let unlisten: (() => void) | undefined
 
     onModelDownloadProgress((p) => {
+      if (p.stage === 'error') {
+        setFailures(prev => ({ ...prev, [p.modelId]: p.message || '' }))
+      } else {
+        setFailures(prev => prev[p.modelId] == null ? prev : { ...prev, [p.modelId]: null })
+      }
       if (p.stage === 'done' || p.stage === 'error' || p.stage === 'cancelled') {
         setProgressMap((prev) => {
           const next = { ...prev }
@@ -147,6 +154,7 @@ export function useModelDownload() {
     models,
     loading,
     progressMap,
+    failures,
     refresh,
     startDownload,
     cancelDownload,

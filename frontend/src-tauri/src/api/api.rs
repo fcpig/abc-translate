@@ -877,6 +877,75 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
 
 // ── Export ────────────────────────────────────────────────────────────────────
 
+#[tauri::command]
+pub async fn open_export_folder(path: String) -> Result<(), String> {
+    let file = std::path::Path::new(&path);
+    if !file.is_absolute() {
+        return Err("Expected an absolute export path".into());
+    }
+    let dir = file.parent().filter(|dir| dir.is_dir()).ok_or("Export directory unavailable")?;
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+    std::process::Command::new(program).arg(dir).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+// Claim the name only after writing, including when two exports finish concurrently.
+fn persist_export(
+    mut temp: tempfile::TempPath,
+    destination: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let stem = destination.file_stem().and_then(|v| v.to_str()).ok_or("Invalid export name")?;
+    let ext = destination.extension().and_then(|v| v.to_str()).ok_or("Missing export extension")?;
+    let mut candidate = destination.to_owned();
+    for n in 1..=u32::MAX {
+        match temp.persist_noclobber(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                temp = e.path;
+                candidate = destination.with_file_name(format!("{stem} ({n}).{ext}"));
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("No available export filename".into())
+}
+
+fn export_text(destination: &std::path::Path, content: &str) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    let mut temp = tempfile::NamedTempFile::new_in(destination.parent().ok_or("Invalid export path")?)
+        .map_err(|e| e.to_string())?;
+    temp.write_all(content.as_bytes()).map_err(|e| e.to_string())?;
+    persist_export(temp.into_temp_path(), destination)
+}
+
+async fn export_mp3(
+    audio: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let ffmpeg = crate::audio::ffmpeg::find_existing_ffmpeg_path().ok_or("FFmpeg unavailable")?;
+    // Encode beside the destination so a failed export leaves the previous file intact.
+    let temp = tempfile::Builder::new()
+        .suffix(".mp3")
+        .tempfile_in(destination.parent().ok_or("Invalid export path")?)
+        .map_err(|e| e.to_string())?
+        .into_temp_path();
+    let args = [
+        "-nostdin".into(), "-v".into(), "error".into(), "-y".into(),
+        "-i".into(), audio.as_os_str().to_owned(), "-map".into(), "0:a:0".into(),
+        "-c:a".into(), "libmp3lame".into(), "-b:a".into(), "128k".into(),
+        temp.as_os_str().to_owned(),
+    ];
+    crate::audio::encode::run_ffmpeg_bounded(
+        &ffmpeg, &args, None, std::time::Duration::from_secs(1800), "export mp3",
+    ).await.map_err(|e| e.to_string())?;
+    persist_export(temp, destination)
+}
+
 /// 导出目录解析顺序：
 /// 1. explicit `output_dir` argument
 /// 2. `export.default_dir` setting
@@ -946,22 +1015,11 @@ pub async fn api_export_recording<R: Runtime>(
                 crate::audio::retranscription::find_audio_file(folder).ok()
             })
             .ok_or_else(|| "Recording audio is unavailable".to_string())?;
-        let extension = audio.extension().and_then(|suffix| suffix.to_str()).unwrap_or("mp4");
         let output = resolve_export_dir(pool, output_dir, recording.folder_path.as_deref()).await?;
         let dir = std::path::Path::new(&output);
         std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-        let destination = dir.join(format!("{}_recording.{}", sanitize_filename(&recording.title), extension));
-        if destination.exists() {
-            return Err("An audio export already exists at the selected location.".to_string());
-        }
-        // Create the export exclusively so an existing personal file cannot be overwritten.
-        let mut input = std::fs::File::open(audio).map_err(|err| err.to_string())?;
-        let mut output = std::fs::File::create_new(&destination).map_err(|err| err.to_string())?;
-        if let Err(err) = std::io::copy(&mut input, &mut output) {
-            drop(output);
-            let _ = std::fs::remove_file(&destination);
-            return Err(err.to_string());
-        }
+        let destination = dir.join(format!("{}_recording.mp3", sanitize_filename(&recording.title)));
+        let destination = export_mp3(&audio, &destination).await?;
         return Ok(serde_json::json!({ "path": destination, "format": "audio" }));
     }
 
@@ -1014,9 +1072,7 @@ pub async fn api_export_recording<R: Runtime>(
         source_suffix,
         ext
     );
-    let file_path = dir_path.join(&file_name);
-    std::fs::write(&file_path, content)
-        .map_err(|e| format!("Failed to write export file: {}", e))?;
+    let file_path = export_text(&dir_path.join(&file_name), &content)?;
 
     log_info!(
         "Exported recording {} to {}",
@@ -1052,9 +1108,7 @@ pub async fn summary_export_markdown<R: Runtime>(
         .map_err(|e| format!("Failed to create export directory: {}", e))?;
 
     let file_name = format!("{}_AI总结.md", sanitize_filename(&recording.title));
-    let file_path = dir_path.join(&file_name);
-    std::fs::write(&file_path, content)
-        .map_err(|e| format!("Failed to write summary export: {}", e))?;
+    let file_path = export_text(&dir_path.join(&file_name), &content)?;
 
     log_info!(
         "Exported summary for {} to {}",
@@ -1362,6 +1416,39 @@ pub async fn api_save_setting<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_export_preserves_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for ext in ["txt", "srt", "md"] {
+            let path = dir.path().join(format!("会议.1.{ext}"));
+            assert_eq!(export_text(&path, "first").unwrap(), path);
+            for n in 1..=2 {
+                let next = export_text(&path, "new").unwrap();
+                assert_eq!(next, dir.path().join(format!("会议.1 ({n}).{ext}")));
+                assert_eq!(std::fs::read_to_string(next).unwrap(), "new");
+            }
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "first");
+        }
+    }
+
+    #[tokio::test]
+    async fn mp3_export_preserves_existing_files() {
+        if crate::audio::ffmpeg::find_existing_ffmpeg_path().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("example_audio.wav");
+        let output = dir.path().join("test recording.mp3");
+        std::fs::write(&output, b"original").unwrap();
+        let next = export_mp3(&input, &output).await.unwrap();
+        assert_eq!(next, dir.path().join("test recording (1).mp3"));
+        let bytes = std::fs::read(next).unwrap();
+        assert!(bytes.starts_with(b"ID3") || bytes.starts_with(&[0xff]));
+        assert!(export_mp3(&dir.path().join("missing.wav"), &output).await.is_err());
+        assert_eq!(std::fs::read(&output).unwrap(), b"original");
+    }
+
     use crate::database::models::DateTimeUtc;
 
     fn recording() -> Recording {

@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { onModelDownloadProgress } from '@/services/ipc'
 import { useMessages } from '@/i18n/useMessages'
-import { importingModels } from './useModelDownload'
+import { importingModels, latestProgress } from './useModelDownload'
 
 /**
  * 全局监听 model-download-progress 的 done/error 并统一 toast，在 AppShell 挂载一次。
@@ -20,6 +20,12 @@ export function useModelDownloadToasts() {
     let unlisten: (() => void) | undefined
 
     onModelDownloadProgress((p) => {
+      // Keep the latest stage available across page changes, even during long verification.
+      if (p.stage === 'done' || p.stage === 'error' || p.stage === 'cancelled') {
+        delete latestProgress[p.modelId]
+      } else {
+        latestProgress[p.modelId] = p
+      }
       if (importingModels.has(p.modelId)) return
       if (p.stage === 'done') {
         toast.success(tRef.current.setDownloadDone)

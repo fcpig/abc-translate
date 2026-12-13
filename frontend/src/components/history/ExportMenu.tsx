@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown, Download } from 'lucide-react'
-import { apiExportRecording } from '@/services/ipc'
+import { apiExportRecording, openExportFolder } from '@/services/ipc'
 import { useMessages } from '@/i18n/useMessages'
 import { Button } from '@/components/ui/button'
 
 type ExportFormat = 'txt' | 'srt' | 'markdown' | 'audio'
 
 const FORMAT_OPTIONS: { value: ExportFormat; label: string }[] = [
-  { value: 'audio', label: '录音' },
-  { value: 'txt', label: '双语文本 TXT' },
+  { value: 'audio', label: 'MP3' },
+  { value: 'txt', label: 'TXT' },
   { value: 'srt', label: 'SRT' },
   { value: 'markdown', label: 'Markdown' },
 ]
@@ -24,7 +24,7 @@ interface ExportMenuProps {
   hasAudio?: boolean
 }
 
-/** 三合一导出：一个按钮，点击后选择 TXT / SRT / Markdown 格式 */
+/** 按音频和文本可用性提供导出选项 */
 export function ExportMenu({ recordingId, source, disabled, hasAudio }: ExportMenuProps) {
   const t = useMessages()
   const [open, setOpen] = useState(false)
@@ -48,9 +48,16 @@ export function ExportMenu({ recordingId, source, disabled, hasAudio }: ExportMe
     setExporting(true)
     try {
       const result = await apiExportRecording(recordingId, format, source)
-      toast.success(t.histExported.replace('{path}', result.path))
-    } catch {
-      toast.error(t.histExportFailed)
+      toast.success(t.histExported.replace('{path}', result.path), {
+        duration: 6000,
+        actionButtonStyle: { pointerEvents: 'auto' },
+        action: {
+          label: t.histOpenFolder,
+          onClick: () => void openExportFolder(result.path).catch(() => toast.error(t.histOpenFolderFailed)),
+        },
+      })
+    } catch (error) {
+      toast.error(t.histExportFailed, { description: String(error) })
     } finally {
       setExporting(false)
     }
@@ -70,14 +77,14 @@ export function ExportMenu({ recordingId, source, disabled, hasAudio }: ExportMe
         <ChevronDown className="h-3 w-3 opacity-60" />
       </Button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-[120px] rounded-md border bg-popover p-1 shadow-md">
+        <div className="absolute right-0 z-20 mt-1 w-max min-w-[120px] rounded-md border bg-popover p-1 shadow-md">
           {FORMAT_OPTIONS.filter((opt) => opt.value === 'audio' ? hasAudio : !disabled).map((opt) => (
             <button
               key={opt.value}
               className="w-full rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted"
               onClick={() => handleExport(opt.value)}
             >
-              {opt.label}
+              {opt.value === 'txt' ? t.histBilingualTxt : opt.label}
             </button>
           ))}
         </div>

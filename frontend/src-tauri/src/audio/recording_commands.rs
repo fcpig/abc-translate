@@ -54,7 +54,7 @@ static DEFAULT_DEVICE_FOLLOWER_HANDLE: Mutex<Option<JoinHandle<()>>> = Mutex::ne
 
 #[derive(Debug, Deserialize)]
 pub struct RecordingArgs {
-    pub save_path: String,
+    pub discard: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -356,6 +356,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     app: AppHandle<R>,
     meeting_name: Option<String>,
 ) -> Result<(), String> {
+    crate::model_download::require_recording_models()?;
     info!(
         "Starting recording with default devices, meeting: {:?}",
         meeting_name
@@ -742,6 +743,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     system_device_name: Option<String>,
     meeting_name: Option<String>,
 ) -> Result<(), String> {
+    crate::model_download::require_recording_models()?;
     info!(
         "Starting recording with specific devices: mic={:?}, system={:?}, meeting={:?}",
         mic_device_name, system_device_name, meeting_name
@@ -1060,7 +1062,7 @@ pub fn audio_level_monitoring_allowed() -> bool {
 
 async fn stop_recording_inner<R: Runtime>(
     app: AppHandle<R>,
-    _args: RecordingArgs,
+    args: RecordingArgs,
 ) -> Result<(), String> {
     info!(
         "🛑 Starting optimized recording shutdown - ensuring ALL transcript chunks are preserved"
@@ -1245,7 +1247,7 @@ async fn stop_recording_inner<R: Runtime>(
         // 只在远程引擎下做：429/撞并发是网关特有的失败形态；本地/自定义引擎的失败
         // 语义不同（本地失败重发多半再失败），不动它们的行为。
         // 上限后仍缺的段落打 WARN 列出 seq —— 停止流程不能无限等。
-        if crate::translation::current_engine() == "remote" {
+        if !args.discard && crate::translation::current_engine() == "remote" {
             // ⚠️ 2026-10-16（A3）：整个补译阶段有**总时间预算** —— 10-13 事故就是补译
             // 拖了 34.23s、用户等不及关窗，音频合并/写库全没跑、历史里丢了整场录音。
             // 到点即停（在飞的请求交给后台 worker 自然结束），照常走保存与写库；
@@ -1381,7 +1383,19 @@ async fn stop_recording_inner<R: Runtime>(
     // Perform final cleanup with the manager if available
     let mut save_outcome: Option<crate::audio::recording_saver::RecordingSaveOutcome> = None;
     let (meeting_folder, meeting_name, raw_segments, recording_seconds) =
-        if let Some(mut manager) = manager_for_cleanup {
+        if args.discard {
+            let result = match manager_for_cleanup {
+                Some(mut manager) => manager.discard_recording().await,
+                None => Err("No recording manager available for cleanup".to_string()),
+            };
+            save_outcome = Some(crate::audio::recording_saver::RecordingSaveOutcome {
+                audio_path: None,
+                status: if result.is_ok() { "discarded" } else { "discard_failed" }.to_string(),
+                error: result.err(),
+            });
+            // No folder or segments are passed to the history writer.
+            (None, None, Vec::new(), 0.0)
+        } else if let Some(mut manager) = manager_for_cleanup {
             info!("🧹 Performing final cleanup and saving recording data");
 
             // Extract meeting info BEFORE async operations
@@ -1519,13 +1533,14 @@ async fn stop_recording_inner<R: Runtime>(
             }
         }
     }
-    let stop_succeeded = save_status == "completed" && save_error.is_none() && recording_id.is_some();
+    let stop_succeeded = save_status == "discarded"
+        || (save_status == "completed" && save_error.is_none() && recording_id.is_some());
 
     // Step 5: Complete shutdown
     let _ = app.emit(
         "recording-shutdown-progress",
         serde_json::json!({
-            "stage": if stop_succeeded { "complete" } else { save_status.as_str() },
+            "stage": if stop_succeeded { "complete" } else if args.discard { "error" } else { save_status.as_str() },
             "message": if stop_succeeded {
                 "Recording stopped successfully".to_string()
             } else {
@@ -1556,7 +1571,7 @@ async fn stop_recording_inner<R: Runtime>(
     crate::tray::update_tray_menu(&app);
 
     if stop_succeeded {
-        info!("🎉 Recording stopped successfully with ZERO transcript chunks lost");
+        info!("Recording stopped: {}", save_status);
     } else {
         warn!(
             "Recording shutdown finished without false success: status={} error={:?}; text/recovery data retained",

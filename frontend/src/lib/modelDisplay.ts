@@ -11,7 +11,7 @@ export function formatSize(bytes: number): string {
 /** 下载/导入进度事件的阶段文案（done/error/cancelled 返回空串，由 toast 反馈） */
 export function stageText(p: ModelDownloadProgress, t: Messages): string {
   if (p.stage === 'downloading') {
-    const base = t.setStageDownloading.replace('{percent}', String(Math.floor(p.percent)))
+    const base = p.percent < 1 ? t.setDownloadingPending : t.setStageDownloading.replace('{percent}', String(Math.floor(p.percent)))
     // 显示当前正在下载的链接（域名部分），方便用户判断走的是哪个源
     const host = urlHost(p.sourceUrl)
     return host ? `${base} · ${host}` : base
@@ -42,16 +42,8 @@ export const DEFAULT_LOCAL_MODELS = {
 
 export const requiredModelIds: readonly string[] = [DEFAULT_LOCAL_MODELS.asr, DEFAULT_LOCAL_MODELS.translate]
 
-// Save the attempt before starting either transfer. A retry always needs a click.
-export function initialModelDownloads(
-  models: readonly { id: string; installed: boolean; downloading: boolean }[],
-  storage: Pick<Storage, 'getItem' | 'setItem'>,
-): string[] {
-  const key = 'abc.initialModelDownloadAttempted'
-  const required = models.filter(model => requiredModelIds.includes(model.id))
-  if (required.length !== requiredModelIds.length || storage.getItem(key)) return []
-  storage.setItem(key, '1')
-  return required.filter(model => !model.installed && !model.downloading).map(model => model.id)
+export function recordingModelsReady(models: readonly { id: string; installed: boolean; downloading: boolean }[]) {
+  return requiredModelIds.every(id => models.some(m => m.id === id && m.installed && !m.downloading))
 }
 
 export function modelGroup(id: string): ModelGroup {
@@ -107,7 +99,7 @@ export function modelDisplayName(id: string, t: Messages, fallback?: string): st
       case 'qwen3-4b-instruct-2507-q4_k_m':
         return t.setModelNameQwen3
       case DEFAULT_LOCAL_MODELS.summary:
-        return 'Qwen3.5-4B'
+        return 'Qwen3.5-4B · Q4_K_M'
       case 'gemma-3-4b-it-q4_k_m':
         return t.setModelNameGemma
       default:

@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsSection } from './SettingsSection'
 import { useMessages } from '@/i18n/useMessages'
-import { DEFAULT_LOCAL_MODELS, modelDisplayName, formatSize, stageText } from '@/lib/modelDisplay'
+import { requiredModelIds, DEFAULT_LOCAL_MODELS, modelDisplayName, formatSize, stageText } from '@/lib/modelDisplay'
 import { useModelDownload } from '@/hooks/useModelDownload'
 import { SourceLinksPanel } from '@/components/models/SourceLinks'
 
@@ -28,6 +28,7 @@ export function ModelDownloadCard() {
     models,
     loading,
     progressMap,
+    failures,
     refresh,
     startDownload,
     cancelDownload,
@@ -84,6 +85,17 @@ export function ModelDownloadCard() {
     }
   }
 
+  const pending = models.filter(m => requiredModelIds.includes(m.id) && !m.installed && !isModelBusy(m))
+  const [starting, setStarting] = useState(false)
+  const downloadRequired = async () => {
+    setStarting(true)
+    try {
+      await Promise.all(pending.map(m => startDownload(m.id)))
+    } finally {
+      setStarting(false)
+    }
+  }
+
   const groups = [
     { key: 'asr', title: t.setGroupAsr, required: true },
     { key: 'translate', title: t.setGroupTranslate, required: true },
@@ -91,7 +103,13 @@ export function ModelDownloadCard() {
   ] as const
 
   return (
+    <>
     <SettingsSection title={t.setAsrModels}>
+      {pending.length > 0 && (
+        <Button className="mb-3" size="sm" disabled={starting} onClick={downloadRequired}>
+          {t.localSetupDownload}
+        </Button>
+      )}
       {loading ? (
         <p role="status" className="text-sm text-muted-foreground">{t.comLoading}</p>
       ) : (
@@ -112,7 +130,7 @@ export function ModelDownloadCard() {
                 className="scroll-mt-4 py-4 first:pt-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 basis-60">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                       <h3 id={'model-title-' + key} className="text-sm font-semibold">{title}</h3>
                       <span className="text-xs text-muted-foreground">
@@ -127,7 +145,7 @@ export function ModelDownloadCard() {
                   <div className="flex flex-wrap items-center gap-2">
                     {!model ? (
                       <span className="text-xs text-muted-foreground">{t.setNoModels}</span>
-                    ) : model.installed ? (
+                    ) : model.installed && !busy ? (
                       <>
                         <Badge variant="success">{t.setInstalled}</Badge>
                         {!required && (
@@ -136,18 +154,23 @@ export function ModelDownloadCard() {
                           </Button>
                         )}
                       </>
-                    ) : busy ? (
+                    ) : busy ? progress?.stage === 'downloading' && (
                       <Button variant="outline" size="sm" onClick={() => cancelDownload(id)}>
                         {t.comCancel}
                       </Button>
-                    ) : (
-                      <Button size="sm" variant={required ? 'default' : 'outline'} onClick={() => startDownload(id)}>
+                    ) : !required && (
+                      <Button size="sm" variant="outline" onClick={() => startDownload(id)}>
                         {t.comDownload}
                       </Button>
                     )}
                   </div>
                 </div>
 
+                {!busy && !model?.installed && failures[id] != null && (
+                  <p role="alert" className="mt-2 break-words text-xs text-destructive">
+                    {failures[id] === 'MODEL_NETWORK_RESTRICTED' ? t.setDownloadRestricted : failures[id] || t.setDownloadFailed}
+                  </p>
+                )}
                 {model && !model.installed && (
                   <details className="mt-2">
                     <summary className={disclosureClass}>{t.setModelDownloadOptions}</summary>
@@ -167,13 +190,13 @@ export function ModelDownloadCard() {
                   </details>
                 )}
 
-                {busy && !model.installed && (
+                {busy && (
                   <div className="mt-2">
                     <progress
                       className="block h-1.5 w-full overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
                       aria-labelledby={'model-title-' + key}
                       max={100}
-                      value={progress?.percent ?? 0}
+                      value={progress?.stage === 'downloading' && progress.percent > 0 ? progress.percent : undefined}
                     />
                     <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                       {progress ? stageText(progress, t) : t.setDownloadingPending}
@@ -185,27 +208,26 @@ export function ModelDownloadCard() {
           })}
         </div>
       )}
-
-      <details className="border-t border-border/60 pt-3">
-        <summary className={disclosureClass}>{t.setTabAdvanced}</summary>
-        <div className="mt-3 space-y-3">
-          <div>
-            <label htmlFor="local-model-directory" className="text-xs text-muted-foreground">{t.setModelDir}</label>
-            <div className="mt-1 flex items-center gap-2">
-              <Input id="local-model-directory" readOnly className="min-w-0 flex-1" value={modelsDir} />
-              <Button variant="outline" size="sm" className="shrink-0" onClick={handleChangeModelsDir}>
-                {t.setModelDirChange}
-              </Button>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleClearMemory}>
-              {t.setClearMemory}
+    </SettingsSection>
+    <SettingsSection title={t.setModelDir}>
+      <div className="space-y-3">
+        <div>
+          <label htmlFor="local-model-directory" className="sr-only">{t.setModelDir}</label>
+          <div className="mt-1 flex items-center gap-2">
+            <Input id="local-model-directory" readOnly className="min-w-0 flex-1" value={modelsDir} />
+            <Button variant="outline" size="sm" className="shrink-0" disabled={models.some(isModelBusy)} onClick={handleChangeModelsDir}>
+              {t.setModelDirChange}
             </Button>
-            <span className="text-xs text-muted-foreground">{t.setClearMemoryHint}</span>
           </div>
         </div>
-      </details>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleClearMemory}>
+            {t.setClearMemory}
+          </Button>
+          <span className="text-xs text-muted-foreground">{t.setClearMemoryHint}</span>
+        </div>
+      </div>
     </SettingsSection>
+    </>
   )
 }

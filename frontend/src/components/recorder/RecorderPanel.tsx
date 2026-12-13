@@ -1,5 +1,6 @@
 'use client'
 
+import { recordingModelsReady } from '@/lib/modelDisplay'
 import Link from 'next/link'
 import { startWaitProgress } from '@/lib/waitProgress'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,6 +39,7 @@ import type { SilenceWarning } from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AudioSpectrumBars } from './AudioSpectrumBars'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { RecordingSetupDialog } from './RecordingSetupDialog'
 import { useMessages } from '@/i18n/useMessages'
 import { useLanguageStore } from '@/stores/languageStore'
@@ -62,12 +64,15 @@ function formatDuration(totalSeconds: number): string {
 function useRecorderInit() {
   const setModels = useAppStore((s) => s.setModels)
   const setSelectedModel = useAppStore((s) => s.setSelectedModel)
+  const [translationModels, setTranslationModels] = useState<DownloadableModelInfo[] | null>(null)
   const [modelCheck, setModelCheck] = useState<'checking' | 'ready' | { detail: string }>('checking')
 
   const refreshModels = useCallback(async () => {
     setModelCheck('checking')
     try {
-      setModels(await sherpaOnnxGetModels())
+      const [asr, downloads] = await Promise.all([sherpaOnnxGetModels(), getDownloadableModels()])
+      setModels(asr)
+      setTranslationModels(downloads)
       setModelCheck('ready')
     } catch (error) {
       setModelCheck({ detail: error instanceof Error ? error.message : String(error) })
@@ -115,7 +120,7 @@ function useRecorderInit() {
     let disposed = false
     let unlisten: (() => void) | undefined
     onModelDownloadProgress((p) => {
-      if (p.stage === 'done') void refreshModels()
+      if (['done', 'cancelled', 'error'].includes(p.stage)) void refreshModels()
     }).then((fn) => {
       if (disposed) fn()
       else unlisten = fn
@@ -126,7 +131,7 @@ function useRecorderInit() {
     }
   }, [refreshModels])
 
-  return { modelCheck, refreshModels }
+  return { modelCheck, refreshModels, translationModels }
 }
 
 /** 静音、翻译和字幕开关启用时使用淡色底，保留主操作的视觉权重。 */
@@ -134,6 +139,8 @@ const SOFT_ACTIVE_BTN =
   'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary shadow-none'
 
 export function RecorderControls() {
+  const stopPrompt = useAppStore(s => s.stopPrompt)
+  const [discarding, setDiscarding] = useState(false)
   const { isRecording, isPaused, isProcessing, shutdownProgress, shutdownMessage, startRecording, stopRecording, togglePause } = useRecorder()
   const saving = isRecording && isProcessing
   const [savingEstimate, setSavingEstimate] = useState(10)
@@ -144,7 +151,7 @@ export function RecorderControls() {
     }
     return startWaitProgress(setSavingEstimate)
   }, [saving])
-  const { modelCheck, refreshModels } = useRecorderInit()
+  const { modelCheck, refreshModels, translationModels } = useRecorderInit()
   const t = useMessages()
 
   const selectedModel = useAppStore((s) => s.selectedModel)
@@ -175,7 +182,6 @@ export function RecorderControls() {
   // 信息卡 fixed 定位锚点（打开时按按钮位置计算一次）
   const infoBtnRef = useRef<HTMLButtonElement | null>(null)
   const [infoPos, setInfoPos] = useState<{ left: number; top: number } | null>(null)
-  const [translationModels, setTranslationModels] = useState<DownloadableModelInfo[] | null>(null)
   const [remoteEnabled, setRemoteEnabled] = useState(false)
   const home = useLanguageStore((s) => s.language)
 
@@ -268,9 +274,6 @@ export function RecorderControls() {
   }
 
   useEffect(() => {
-    getDownloadableModels()
-      .then(setTranslationModels)
-      .catch(() => setTranslationModels([]))
     getRemoteEnabled()
       .then(setRemoteEnabled)
       .catch(() => setRemoteEnabled(false))
@@ -344,12 +347,11 @@ export function RecorderControls() {
           : translateTargetLangLabel(code, t),
   }))
 
-  const defaultModel = localModels.find((model) => model.name === DEFAULT_ASR_MODEL)
-  const modelReady = defaultModel?.status === 'Available' || defaultModel?.status === 'Loaded'
-  const canStart = modelCheck === 'ready' && modelReady && !isProcessing
+  const modelReady = translationModels !== null && recordingModelsReady(translationModels)
+  const canStart = modelCheck === 'ready' && !isProcessing
 
   const handleConfirmSetup = async () => {
-    if (!canStart) return
+    if (!canStart || !modelReady) return
     setStartError(undefined)
     // 兼容旧版存储的静音偏好，首次录音保持默认静音。
     try {
@@ -446,6 +448,16 @@ export function RecorderControls() {
         : translationEngine === 'remote'
           ? t.recEngineRemote
           : t.recEngineCustomApi
+  const finish = async (discard: boolean) => {
+    useAppStore.setState({ stopPrompt: false })
+    setDiscarding(discard)
+    try {
+      await stopRecording(discard)
+    } finally {
+      setDiscarding(false)
+    }
+  }
+
   const infoTargetLang =
     targetLangOptions.find((o) => o.code === translateTargetLang)?.name || translateTargetLang
   const infoRemoteStatus = !remoteEnabled
@@ -464,17 +476,37 @@ export function RecorderControls() {
           </div>
         </div>
       )}
+      <Dialog open={isRecording && stopPrompt} onOpenChange={open => useAppStore.setState({ stopPrompt: open })}>
+        <DialogContent className="max-w-sm" onOpenAutoFocus={event => {
+          event.preventDefault()
+          document.getElementById('save-current-recording')?.focus()
+        }}>
+          <DialogHeader>
+            <DialogTitle>{t.recSaveQuestion}</DialogTitle>
+            <DialogDescription>{t.recSaveChoiceHint}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => finish(true)}>{t.recDontSave}</Button>
+            <Button id="save-current-recording" onClick={() => finish(false)}>{t.comSave}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* 主按钮 */}
       {isRecording ? (
-        <Button size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={stopRecording} disabled={isProcessing}>
+        <Button size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={() => window.dispatchEvent(new Event('request-recording-stop'))} disabled={isProcessing}>
           <Square className="h-4 w-4 fill-current" />
           {isProcessing
-            ? `${t.recStopSaving} ${shutdownProgress === 100 ? 100 : savingEstimate}%`
+            ? discarding ? t.recDiscarding : `${t.recStopSaving} ${shutdownProgress === 100 ? 100 : savingEstimate}%`
             : t.recStop}
         </Button>
       ) : (
         <div className="flex w-full flex-col items-center gap-3 px-2">
-          <RecordingSetupDialog
+          {!modelReady ? (
+            <Button className="h-12 min-w-[200px] max-w-full px-6 text-base" disabled={!canStart}
+              onClick={() => window.dispatchEvent(new Event('show-model-setup'))}>
+              <Mic />{t.recStart}
+            </Button>
+          ) : <RecordingSetupDialog
             onConfirm={handleConfirmSetup}
             trigger={
               <Button className="h-12 min-w-[200px] max-w-full px-6 text-base" disabled={!canStart}>
@@ -482,7 +514,7 @@ export function RecorderControls() {
                 {isProcessing ? t.recPreparing : t.recStart}
               </Button>
             }
-          />
+          />}
           {modelCheck === 'checking' && !startError && (
             <p role="status" className="text-xs text-muted-foreground">{t.comLoading}</p>
           )}
@@ -514,13 +546,13 @@ export function RecorderControls() {
           )}
         </div>
       )}
-      {isRecording && isProcessing && shutdownMessage && (
+      {isRecording && isProcessing && !discarding && shutdownMessage && (
         <p className="max-w-[240px] text-xs text-muted-foreground">{shutdownMessage}</p>
       )}
 
       {isRecording && (
         <>
-          <Button variant="outline" size="sm" className="gap-2 w-[120px] font-medium px-3" onClick={togglePause}>
+          <Button variant="outline" size="sm" className="gap-2 w-[120px] font-medium px-3" disabled={isProcessing} onClick={togglePause}>
             {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
             {isPaused ? t.recResume : t.recPause}
           </Button>
@@ -544,6 +576,43 @@ export function RecorderControls() {
             </div>
           )}
 
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn('gap-2 w-[120px] font-medium px-3', translateEnabled && SOFT_ACTIVE_BTN)}
+            onClick={handleTranslateToggle}
+            title={t.recTranslateTitle}
+          >
+            <Languages className="h-4 w-4" />
+            {translateEnabled ? t.recTranslating : t.recTranslate}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn('gap-2 w-[120px] font-medium px-3', subtitleVisible && SOFT_ACTIVE_BTN)}
+            onClick={handleSubtitleToggle}
+            title={t.recSubtitleTitle}
+          >
+            <Captions className="h-4 w-4" />
+            {t.recSubtitle}
+          </Button>
+          {translateEnabled && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="translation-target" className="text-xs text-muted-foreground px-0.5">{t.recTargetLang}</label>
+              <select id="translation-target"
+                className="h-8 w-[120px] rounded-md border border-input bg-background px-2 text-xs shadow-sm focus:outline-none"
+                value={translateTargetLang}
+                onChange={(e) => handleTargetLangChange(e.target.value)}
+                title={t.recTargetLang}
+              >
+                {targetLangOptions.map((o) => (
+                  <option key={o.code} value={o.code}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {/* 录音中热切换识别模型（仅流式模型可切；非流式录音中禁用并提示） */}
           <div className="flex flex-col gap-1">
             <label className="text-xs text-muted-foreground px-0.5">{t.recAsrSwitchLabel}</label>
@@ -582,69 +651,35 @@ export function RecorderControls() {
               {asrLanguageDisplay}
             </span>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn('gap-2 w-[120px] font-medium px-3', translateEnabled && SOFT_ACTIVE_BTN)}
-            onClick={handleTranslateToggle}
-            title={t.recTranslateTitle}
-          >
-            <Languages className="h-4 w-4" />
-            {translateEnabled ? t.recTranslating : t.recTranslate}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn('gap-2 w-[120px] font-medium px-3', subtitleVisible && SOFT_ACTIVE_BTN)}
-            onClick={handleSubtitleToggle}
-            title={t.recSubtitleTitle}
-          >
-            <Captions className="h-4 w-4" />
-            {t.recSubtitle}
-          </Button>
           {translateEnabled && (
-            <>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs text-muted-foreground px-0.5">{t.recTranslateModelLabel}</label>
               <select
                 className="h-8 w-[120px] rounded-md border border-input bg-background px-2 text-xs shadow-sm focus:outline-none"
-                value={translateTargetLang}
-                onChange={(e) => handleTargetLangChange(e.target.value)}
-                title={t.recTargetLang}
+                value={translateModelValue}
+                onChange={(e) => handleTranslateModelSelect(e.target.value)}
+                title={t.recTranslateModelLabel}
               >
-                {targetLangOptions.map((o) => (
-                  <option key={o.code} value={o.code}>
-                    {o.name}
+                {translationEngines.includes('opus') && <option value="opus">{t.recEngineOpus}</option>}
+                {translationEngines.includes('hymt2') && <option value="hymt2">{t.recEngineHymt2}</option>}
+                {/* 远程翻译模型逐个列出（display_name），不再是笼统的一个「远程模型」 */}
+                {remoteEnabled && remoteTranslate.models.length > 0 && (
+                  <optgroup label={t.recAsrGroupRemote}>
+                    {remoteTranslate.models.map((m) => (
+                      <option key={m.id} value={`remote:${m.id}`}>
+                        {remoteModelDisplayName(m)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {/* 兜底：当前值不在选项里（如远程目录未加载完）时显示占位，避免 select 空白 */}
+                {!translateModelOptionValues.includes(translateModelValue) && (
+                  <option value={translateModelValue}>
+                    {translationEngine === 'remote' ? t.recEngineRemote : translateModelValue}
                   </option>
-                ))}
+                )}
               </select>
-              <div className="flex flex-col gap-1">
-                <label className="text-xs text-muted-foreground px-0.5">{t.recTranslateModelLabel}</label>
-                <select
-                  className="h-8 w-[120px] rounded-md border border-input bg-background px-2 text-xs shadow-sm focus:outline-none"
-                  value={translateModelValue}
-                  onChange={(e) => handleTranslateModelSelect(e.target.value)}
-                  title={t.recTranslateModelLabel}
-                >
-                  {translationEngines.includes('opus') && <option value="opus">{t.recEngineOpus}</option>}
-                  {translationEngines.includes('hymt2') && <option value="hymt2">{t.recEngineHymt2}</option>}
-                  {/* 远程翻译模型逐个列出（display_name），不再是笼统的一个「远程模型」 */}
-                  {remoteEnabled && remoteTranslate.models.length > 0 && (
-                    <optgroup label={t.recAsrGroupRemote}>
-                      {remoteTranslate.models.map((m) => (
-                        <option key={m.id} value={`remote:${m.id}`}>
-                          {remoteModelDisplayName(m)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {/* 兜底：当前值不在选项里（如远程目录未加载完）时显示占位，避免 select 空白 */}
-                  {!translateModelOptionValues.includes(translateModelValue) && (
-                    <option value={translateModelValue}>
-                      {translationEngine === 'remote' ? t.recEngineRemote : translateModelValue}
-                    </option>
-                  )}
-                </select>
-              </div>
-            </>
+            </div>
           )}
 
           {/* 打开 Windows 音频设备设置页（仅录音中显示） */}

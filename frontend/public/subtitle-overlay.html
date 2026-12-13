@@ -40,7 +40,6 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-radius: 12px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
     border: 1px solid rgba(255, 255, 255, 0.08);
     overflow: hidden;
     position: relative;
@@ -80,7 +79,7 @@
     gap: 2px;
   }
   #dragbar:active { cursor: grabbing; }
-  #container:hover #dragbar, #container.settings-open #dragbar { opacity: 1; }
+  #container:hover #dragbar, #dragbar:focus-within, #container.settings-open #dragbar { opacity: 1; }
 
   /* 字幕设置面板（齿轮开关，覆盖在内容区上） */
   #pin-btn, #settings-btn {
@@ -98,7 +97,18 @@
     background: rgba(255, 255, 255, 0.15);
     color: #fff;
   }
+  #pin-btn {
+    width: auto;
+    height: 22px;
+    gap: 4px;
+    padding: 0 7px;
+    border: 0;
+    background: transparent;
+    font: 500 12px/1 system-ui, sans-serif;
+    white-space: nowrap;
+  }
   #pin-btn.active {
+    background: rgba(59, 130, 246, 0.15);
     color: #93c5fd;
   }
   #pin-btn.active:hover {
@@ -204,6 +214,19 @@
     width: 12px; height: 12px;
   }
 
+  #content, #settings-panel {
+    color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.32) transparent;
+  }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.32);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.5); }
+
   #content {
     flex: 1;
     min-height: 0;
@@ -283,12 +306,13 @@
           <span>桌面字幕</span>
         </div>
         <div class="dragbar-actions">
-          <div id="pin-btn" class="active" title="当前置顶，点击取消">
+          <button type="button" aria-pressed="true" id="pin-btn" class="active" title="当前置顶，点击取消">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 17v5"></path>
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A1 1 0 0 0 5.5 15h13a1 1 0 0 0 .39-1.55l-1.78-.9A2 2 0 0 1 16 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 0-2H7a1 1 0 0 0 0 2 1 1 0 0 1 1 1z"></path>
             </svg>
-          </div>
+            置顶
+          </button>
           <div id="settings-btn" title="字幕设置">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
@@ -471,7 +495,7 @@
       var isDragging = false;
 
       function startDrag(e) {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || e.target.closest('.dragbar-actions')) return;
         dragStart = { x: e.screenX, y: e.screenY };
         isDragging = false;
       }
@@ -510,19 +534,23 @@
 
       function updatePinButton() {
         pinBtn.classList.toggle('active', alwaysOnTop);
+        pinBtn.setAttribute('aria-pressed', String(alwaysOnTop));
         pinBtn.title = alwaysOnTop ? '当前置顶，点击取消' : '点击置顶';
       }
 
       async function initAlwaysOnTop() {
+        pinBtn.disabled = true;
         try {
           var value = await tauriInvoke('get_subtitle_overlay_always_on_top');
           if (typeof value === 'boolean') alwaysOnTop = value;
         } catch(e) {}
         updatePinButton();
+        pinBtn.disabled = false;
       }
 
       pinBtn.addEventListener('click', function(e) {
         e.stopPropagation();
+        pinBtn.disabled = true;
         var next = !alwaysOnTop;
         alwaysOnTop = next;
         updatePinButton();
@@ -530,7 +558,7 @@
           // 命令失败时回滚 UI，避免按钮状态与实际窗口层级不一致
           alwaysOnTop = !next;
           updatePinButton();
-        });
+        }).finally(function() { pinBtn.disabled = false; });
       });
 
       initAlwaysOnTop();

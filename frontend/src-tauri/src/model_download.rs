@@ -312,8 +312,18 @@ pub(crate) fn summary_model_dir_name(model_id: &str) -> Option<&'static str> {
     MODELS.iter().find(|m| m.id == model_id).map(|m| m.dir_name)
 }
 
+pub(crate) fn require_recording_models() -> Result<(), String> {
+    for id in [crate::config::X_ASR_MODEL_ID, HY_MT2_MODEL_ID] {
+        let busy = DOWNLOADS.lock().map_err(|e| e.to_string())?.contains_key(id);
+        if busy || !model_installed(id) {
+            return Err(format!("Recording requires the recognition and translation models. Missing: {id}"));
+        }
+    }
+    Ok(())
+}
+
 /// Whether all required files of the given model are installed.
-pub(crate) fn summary_model_installed(model_id: &str) -> bool {
+pub(crate) fn model_installed(model_id: &str) -> bool {
     match find_model(model_id) {
         Some(m) => is_installed(
             &crate::sherpa_onnx_engine::commands::resolved_models_dir(),
@@ -378,7 +388,7 @@ pub fn summary_local_models() -> Vec<LocalSummaryModel> {
             find_model(id).map(|m| LocalSummaryModel {
                 id: m.id.to_string(),
                 display_name: m.display_name.to_string(),
-                installed: summary_model_installed(m.id),
+                installed: model_installed(m.id),
             })
         })
         .collect()
@@ -408,7 +418,6 @@ pub struct ModelSourceInfo {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ModelDownloadInfo {
     pub id: String,
     pub display_name: String,
@@ -775,7 +784,7 @@ async fn run_download<R: Runtime>(
         return Err(error);
     }
 
-    emit_progress(app, model.id, "verifying", 0, 1, None, None);
+    emit_progress(app, model.id, "verifying", 1, 1, None, None);
     if !is_installed(models_dir, model) {
         return Err(format!("Model files are incomplete after download: {}", model.id));
     }
@@ -907,15 +916,9 @@ async fn run_files_download<R: Runtime>(
         }
         std::fs::rename(&part, &dest).map_err(|e| format!("Failed to move file: {}", e))?;
         completed_bytes += size;
-        emit_progress(
-            app,
-            model.id,
-            "downloading",
-            completed_bytes.min(total),
-            total,
-            None,
-            Some(&url),
-        );
+        if completed_bytes < total && expected_hash.is_none() {
+            emit_progress(app, model.id, "downloading", completed_bytes, total, None, Some(&url));
+        }
     }
 
     Ok(())
