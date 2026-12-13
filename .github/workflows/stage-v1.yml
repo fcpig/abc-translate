@@ -1,0 +1,28 @@
+name: Stage verified Windows installer 1.1.0
+on:
+  push:
+    branches: [release-assets/v1.1.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49100008246
+          name: abc-translate-windows-release
+          path: win
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          exe=ABC.Translate_1.1.0_x64-setup.exe
+          cp win/*.exe "$exe"
+          echo "36002724af50446c64c9e47ef9b47c1e95b3c07dad924ea178d304dd2bdf57c2  $exe" | sha256sum -c -
+          test "$(gh release view v1.1.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v1.1.0 "$exe"
